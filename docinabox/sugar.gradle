@@ -1,0 +1,109 @@
+// DocInABox Sugar: everything DocInABox changes in Juggluco's build, in one file.
+// Applied from the end of Common/build.gradle. Active only with -Pdocinabox=true, so the
+// upstream Juggluco build is unchanged otherwise (easier upstream merges).
+//
+//   ./gradlew :Common:assembleMobileLibre3SiDexNogoogleDebug -Pdocinabox=true -PlibreIndependent=true
+// (build only the mobileLibre3SiDexNogoogle tasks: the other Juggluco variants are not Sugar)
+//
+// What it does when active:
+// - Sugar is the phone variant with Libre 2 (independent), Libre 3 and Dexcom G7 and without
+//   Google services: mobileLibre3SiDexNogoogle, debug and release;
+// - app ID gh.com.docinabox.sugar (also for the native data folder), name "DocInABox Sugar";
+// - compiles out maker and third-party cloud uploads: Dexcom Clarity (-DCLARITY=OFF), LibreView and
+//   internet mirroring relays (-DDOCINABOX=1, see docinabox/README.md);
+// - adds the DocInABox pairing screen (docinabox/java, docinabox/res), its tests and a QR scanner;
+// - release APK docinabox-sugar-<version>.apk, signed only with the DocInABox Sugar key if present.
+
+def docinabox = providers.gradleProperty('docinabox').map { it.toBoolean() }.getOrElse(false)
+def SUGAR_ID = 'gh.com.docinabox.sugar'
+def SUGAR_VARIANT = 'mobileLibre3SiDexNogoogle'
+
+android {
+    buildFeatures { buildConfig = true }
+    defaultConfig {
+        buildConfigField 'boolean', 'DOCINABOX', docinabox.toString()
+    }
+    // The pairing code is in every variant (it does nothing unless DOCINABOX is true), so the
+    // small hooks in Juggluco's own files compile everywhere.
+    sourceSets {
+        main.java.srcDirs += ['../docinabox/java']
+        test.java.srcDirs += ['../docinabox/test']
+    }
+    testOptions { unitTests.returnDefaultValues = true }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'   // Android's org.json is a stub in JVM unit tests
+}
+
+if (docinabox) {
+    // Juggluco reads this before this file runs (it decides whether Abbott's Libre 2 libraries are
+    // used and packaged), so Sugar builds must pass it; never build Sugar without it.
+    def libreIndependent = providers.gradleProperty('libreIndependent').map { it.toBoolean() }.getOrElse(false)
+    if (!libreIndependent) {
+        throw new GradleException("DocInABox Sugar builds need -PlibreIndependent=true (no Abbott libraries).")
+    }
+    def sugarSigning = new Properties()
+    def sugarSigningFile = file(System.getenv("DOCINABOX_SUGAR_SIGNING_PROPERTIES")
+            ?: "${System.getProperty('user.home')}/.docinabox/signing/docinabox-sugar-release.properties")
+    if (sugarSigningFile.exists()) sugarSigningFile.withInputStream { sugarSigning.load(it) }
+
+    android {
+        defaultConfig {
+            applicationId SUGAR_ID
+            // Juggluco compiles its app ID into the native data folder path (config.h BASEDIR).
+            [externalNativeBuild.cmake.cppFlags, externalNativeBuild.cmake.cFlags].each { flags ->
+                def rewritten = flags.collect { it.replace('quotes(tk.glucodata)', "quotes(${SUGAR_ID})") }
+                flags.clear(); flags.addAll(rewritten)
+            }
+        }
+        sourceSets {
+            // Variant source sets win over Juggluco's flavor resources (name, icon, pairing screen).
+            // The pairing screen uses the QR scanner, which only the Sugar variant has (docinabox/app-java).
+            ["${SUGAR_VARIANT}Debug", "${SUGAR_VARIANT}Release"].each { name ->
+                maybeCreate(name).with {
+                    java.srcDirs += ['../docinabox/app-java']
+                    res.srcDirs += ['../docinabox/res']
+                    manifest.srcFile '../docinabox/AndroidManifest.xml'
+                }
+            }
+        }
+        if (!sugarSigning.isEmpty()) {
+            signingConfigs {
+                docinaboxSugar {
+                    storeFile file(sugarSigning['storeFile'])
+                    storePassword sugarSigning['storePassword']
+                    keyAlias sugarSigning['keyAlias']
+                    keyPassword sugarSigning['keyPassword']
+                }
+            }
+        }
+        buildTypes {
+            [debug, release].each { bt ->
+                bt.externalNativeBuild.cmake.arguments += ['-DCLARITY=OFF', '-DLIBRE2_EU_INDEPENDENT=ON']
+                bt.externalNativeBuild.cmake.cppFlags += ['-DDOCINABOX=1']
+                bt.externalNativeBuild.cmake.cFlags += ['-DDOCINABOX=1']
+            }
+            // Never Juggluco's public "everyone" key: the DocInABox Sugar key, or unsigned.
+            release.signingConfig = sugarSigning.isEmpty() ? null : signingConfigs.docinaboxSugar
+        }
+    }
+
+    dependencies {
+        // QR scanning for pairing (Apache 2.0). Juggluco includes it only in its non-Dexcom variants.
+        "${SUGAR_VARIANT}Implementation" 'com.journeyapps:zxing-android-embedded:4.3.0'
+    }
+
+    // Juggluco's other variants stay configured (it declares source sets for them, and AGP refuses
+    // source sets of disabled variants); only the Sugar variant's tasks are ever built.
+    androidComponents {
+        onVariants(selector().all()) { variant ->
+            def base = android.defaultConfig.versionName
+            variant.outputs.each { output ->
+                output.versionName.set("${base}-docinabox")
+                if (variant.buildType == 'release') output.outputFileName.set("docinabox-sugar-${base}.apk")
+            }
+        }
+    }
+}

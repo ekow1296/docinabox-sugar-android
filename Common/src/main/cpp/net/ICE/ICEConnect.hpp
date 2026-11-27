@@ -129,6 +129,11 @@ virtual int setindex(int in) override{
 #endif
  int newConnection(int allindex) {
         setindex(allindex);
+#ifdef DOCINABOX
+        // DocInABox Sugar: no internet mirroring (it needs a signalling server, STUN and relays).
+        phase=FailedInitAgent;
+        return -1;
+#endif
         if(initrunning.test_and_set()) {
             LOGGERICE("newConnection(%d) already running\n",allindex);
             return 0;

@@ -1,0 +1,94 @@
+# DocInABox Sugar (glucose app): unit tests on every push; on main (and ci/** branches, to try
+# workflow changes) also the release APK, unsigned (the DocInABox Sugar key never leaves the
+# developer's machine). See SUGAR.md. Juggluco builds only on Linux.
+name: Sugar
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sugar-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GRADLE_ARGS: --console=plain -Pdocinabox=true -PlibreIndependent=true
+  NDK: "30.0.16248370"
+  CMAKE: "4.1.2"
+
+jobs:
+  tests:
+    name: Sugar tests (pairing logic, debug build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive   # libjuice (MPL 2.0), Juggluco's own submodule
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Host tools and Android SDK parts
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libicu-dev g++ > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "ndk;$NDK" "cmake;$CMAKE" > /dev/null
+          # Juggluco commits its author's local.properties; use this runner's SDK.
+          printf 'sdk.dir=%s\ncmake.dir=%s/cmake/%s\n' "$ANDROID_HOME" "$ANDROID_HOME" "$CMAKE" > local.properties
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Unit tests and debug APK (arm64)
+        run: ./gradlew $GRADLE_ARGS -Pabi=arm64-v8a :Common:testMobileLibre3SiDexNogoogleDebugUnitTest :Common:assembleMobileLibre3SiDexNogoogleDebug
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sugar-test-report
+          path: Common/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  release:
+    name: Sugar release APK (unsigned)
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ci/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive   # libjuice (MPL 2.0), Juggluco's own submodule
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Host tools and Android SDK parts
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libicu-dev g++ > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "ndk;$NDK" "cmake;$CMAKE" > /dev/null
+          printf 'sdk.dir=%s\ncmake.dir=%s/cmake/%s\n' "$ANDROID_HOME" "$ANDROID_HOME" "$CMAKE" > local.properties
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build release APK
+        run: ./gradlew $GRADLE_ARGS :Common:assembleMobileLibre3SiDexNogoogleRelease
+      - name: Check the APK
+        run: |
+          apk=$(ls Common/build/outputs/apk/mobileLibre3SiDexNogoogle/release/docinabox-sugar-*.apk)
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2
+          badging=$("$aapt2" dump badging "$apk")
+          echo "$badging" | grep -E "^package:|^application-label:"
+          echo "$badging" | grep -q "^package: name='gh.com.docinabox.sugar'" || { echo "::error::wrong package name"; exit 1; }
+          if echo "$badging" | grep -q "application-debuggable"; then echo "::error::release APK is debuggable"; exit 1; fi
+          # No maker libraries may be packaged (Sibionics algorithm, Abbott Libre 2 or receiver libraries).
+          libs=$(unzip -Z1 "$apk" 'lib/*' || true)
+          echo "$libs"
+          if echo "$libs" | grep -Ei "native-algorithm|calibrat|/libinit\.so|libre_receiver|abbott|sibionics"; then
+            echo "::error::a maker library is packaged"; exit 1; fi
+          echo "APK_NAME=$(basename "$apk" .apk)-${GITHUB_SHA::7}-unsigned" >> "$GITHUB_ENV"
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APK_NAME }}
+          path: Common/build/outputs/apk/mobileLibre3SiDexNogoogle/release/docinabox-sugar-*.apk
+          if-no-files-found: error
+          retention-days: 30

@@ -1704,6 +1704,7 @@ static private void exchanges(MainActivity context, View parent) {
         uploader.setOnClickListener(v -> tk.glucodata.NightPost.config(context, thelayout[0]));
         final CheckDirectionBox librelinkbroadcast = new CheckDirectionBox(context);
         final CheckDirectionBox libreview = new CheckDirectionBox(context);
+        tk.glucodata.docinabox.Sugar.hide(clarity, libreview);   // DocInABox Sugar: no maker clouds
         final CheckDirectionBox everSensebroadcast = new CheckDirectionBox(context);
         final var healthconnect = (isWearable || Build.VERSION.SDK_INT < 28) ? null : getcheckbox(context, "Health Connect", Natives.gethealthConnect());
         final var activities = getbutton(context, R.string.activity_import);

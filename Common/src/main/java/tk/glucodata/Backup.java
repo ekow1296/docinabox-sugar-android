@@ -398,12 +398,14 @@ void makeAutoQR(MainActivity act,View parent) {
                 closerun.run();
                 });
             });
+      tk.glucodata.docinabox.Sugar.hide(internetS, internetR);   // DocInABox Sugar: no internet relays
     };
 CheckDirectionRadio one;
 EditText ICElabel;
 CheckDirectionBox ICE;
    void makehostview(MainActivity act) {
       ICE=getcheckbox(act,R.string.ICE, true);
+      if(tk.glucodata.docinabox.Sugar.ON) { ICE.setChecked(false); tk.glucodata.docinabox.Sugar.hide(ICE); }   // DocInABox Sugar
       TextView transportLabel=getlabel(act,R.string.mirror_transport);
       transportAutomatic=getradiobutton(act,R.string.transport_automatic);
       transportTcp=getradiobutton(act,R.string.transport_tcp);
@@ -1289,6 +1291,7 @@ ViewGroup.LayoutParams params;
       turnserver.setOnClickListener(v->  {
         TurnServer.show(act,lay);
          });
+      tk.glucodata.docinabox.Sugar.hide(turnserver);   // DocInABox Sugar: no relay (TURN) servers
          //alarms.setOnClickListener(v-> tk.glucodata.settings.Settings.alarmsettings(act,lay,issaved));
          hosts.setOnClickListener(v-> addhostview(act,lay));
       hostadapt = new HostViewAdapter(lay); //USE

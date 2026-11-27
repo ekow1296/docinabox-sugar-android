@@ -243,6 +243,7 @@ static public int upload(String httpurl,byte[] postdata,String secret,boolean pu
         else
             urlConnection.setRequestProperty("Authorization", gettoken(uploadtime));
         urlConnection.setRequestProperty("Content-Type", "application/json");
+        { String ua=tk.glucodata.docinabox.Sugar.userAgentOrNull(); if(ua!=null) urlConnection.setRequestProperty("User-Agent", ua); }   // DocInABox Sugar
            urlConnection.setRequestProperty( "Content-Length", Integer.toString( postdata.length ));
 
         OutputStream outputPost = new BufferedOutputStream(urlConnection.getOutputStream());
@@ -250,6 +251,7 @@ static public int upload(String httpurl,byte[] postdata,String secret,boolean pu
         outputPost.flush();
         outputPost.close();
         final int code=urlConnection.getResponseCode();
+        tk.glucodata.docinabox.Sugar.uploadResult(code);   // DocInABox Sugar: 401 = unpaired on the website
         String res=getstring(urlConnection);
         final String resstr="upload ResponseCode="+code+"\n"+res;
         if(code!=200&&code!=201) {

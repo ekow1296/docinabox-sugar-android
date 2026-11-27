@@ -1,0 +1,14 @@
+# DocInABox Sugar: build output (Juggluco has no .gitignore of its own)
+/.gradle/
+/build/
+/Common/build/
+/Common/.cxx/
+/Common/build-symlinks.txt
+
+# Signing keys and their passwords never go in this repo (see SUGAR.md)
+*.jks
+*.keystore
+!/Common/everyone.keystore
+*signing*.properties
+*-release.properties
+.env

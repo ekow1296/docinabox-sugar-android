@@ -758,3 +758,6 @@ implementation "androidx.appcompat:appcompat:1.6.1"
 
 }
 
+
+// DocInABox Sugar (active only with -Pdocinabox=true): docinabox/sugar.gradle
+apply from: "../docinabox/sugar.gradle"

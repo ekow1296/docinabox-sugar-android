@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DocInABox Sugar: the app name and the pairing screen (docinabox/app-java/.../PairActivity.java). -->
+<resources>
+    <string name="app_name" translatable="false">DocInABox Sugar</string>
+    <string name="docinabox_launcher_pair" translatable="false">Sugar pairing</string>
+    <string name="docinabox_pair_title" translatable="false">Pair with DocInABox</string>
+    <string name="docinabox_scan" translatable="false">Scan the QR code</string>
+    <string name="docinabox_scan_prompt" translatable="false">Point the camera at the QR code on your DocInABox page.</string>
+    <string name="docinabox_type" translatable="false">Type the code</string>
+    <string name="docinabox_type_help" translatable="false">The 12-letter code on your DocInABox page, for example ABCD-EFGH-JKMN. It works once, for 10 minutes.</string>
+    <string name="docinabox_pair_button" translatable="false">Pair</string>
+    <string name="docinabox_pairing" translatable="false">Pairing…</string>
+    <string name="docinabox_scan_first" translatable="false">Scan the QR code the first time; after that you can also type codes.</string>
+    <string name="docinabox_try_later" translatable="false">Could not reach DocInABox. Check the internet connection and try again.</string>
+    <string name="docinabox_unpair" translatable="false">Unpair</string>
+    <string name="docinabox_unpair_question" translatable="false">Stop sending glucose readings to DocInABox from this phone? The readings stay on the phone.</string>
+    <string name="docinabox_privacy" translatable="false">Your sensor\'s readings go from this phone to DocInABox only. DocInABox Sugar never uploads to a sensor maker\'s cloud.</string>
+</resources>

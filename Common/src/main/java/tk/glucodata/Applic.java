@@ -784,6 +784,7 @@ public static    int stopprogram=0;
     supportsRtl = (getContext().getApplicationInfo().flags & ApplicationInfo.FLAG_SUPPORTS_RTL) != 0;
     if(DiskSpace.check(this)) {
         initproc();
+        tk.glucodata.docinabox.Sugar.enforce();   // DocInABox Sugar: cloud uploads off
         }
     else {    
         android.util.Log.e(LOG_ID,"Stop program");

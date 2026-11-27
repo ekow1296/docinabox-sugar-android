@@ -1321,6 +1321,9 @@ static bool isstarted=started();
 #include <thread>
 #define srand(x)
 void startlibrethread() {
+#ifdef DOCINABOX
+    return;   // DocInABox Sugar: never upload to LibreView (Abbott's cloud)
+#endif
     if(!libreviewrunning) {
         LIBRELOGAR("startlibrethread()");
         srand(time(nullptr));

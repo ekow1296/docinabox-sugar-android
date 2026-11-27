@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DocInABox Sugar (variant manifest, merged over Juggluco's): the pairing screen, with its own
+     launcher entry "Sugar pairing". The QR scanner library brings its own CAMERA permission. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="tk.glucodata.docinabox.PairActivity"
+            android:exported="true"
+            android:label="@string/docinabox_launcher_pair"
+            android:icon="@mipmap/ic_launcher"
+            android:theme="@android:style/Theme.Material.Light.DarkActionBar"
+            android:taskAffinity="gh.com.docinabox.sugar.pairing">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
