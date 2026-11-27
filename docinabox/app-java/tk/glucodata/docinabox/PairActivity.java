@@ -67,6 +67,8 @@ public class PairActivity extends ComponentActivity {
         TextView title = text(getString(R.string.app_name), 24, DARK);
         title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
         col.addView(title);
+        TextView subtitle = text(getString(R.string.docinabox_pair_title), 17, 0xFF575C63);
+        col.addView(subtitle);
         status = text("", 17, DARK);
         status.setPadding(0, dp(12), 0, dp(20));
         col.addView(status);
@@ -91,6 +93,8 @@ public class PairActivity extends ComponentActivity {
         col.addView(note);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.WHITE);
+        scroll.setFitsSystemWindows(true);   // Android 15 draws apps edge to edge: keep clear of the status bar
         scroll.addView(col);
         setContentView(scroll);
         refresh();
