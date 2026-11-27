@@ -99,6 +99,9 @@ if (docinabox) {
     // source sets of disabled variants); only the Sugar variant's tasks are ever built.
     androidComponents {
         onVariants(selector().all()) { variant ->
+            // Juggluco's no-Google builds are debuggable on purpose (manifest placeholder); a Sugar
+            // release must not be: a debuggable app lets anyone with a USB cable read its data and token.
+            if (variant.buildType == 'release') variant.manifestPlaceholders.put('debuggable', 'false')
             def base = android.defaultConfig.versionName
             variant.outputs.each { output ->
                 output.versionName.set("${base}-docinabox")
