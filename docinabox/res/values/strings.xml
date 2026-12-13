@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- DocInABox Sugar: the app name and the pairing screen (docinabox/app-java/.../PairActivity.java). -->
+<!-- DocInABox Sugar: the app name, the pairing screen (docinabox/app-java/.../PairActivity.java) and the
+     Sibionics GS3 account ID screen (docinabox/app-java/tk/glucodata/GetGS3ID.java). -->
 <resources>
     <string name="app_name" translatable="false">DocInABox Sugar</string>
     <string name="docinabox_launcher_pair" translatable="false">Sugar pairing</string>
@@ -15,4 +16,6 @@
     <string name="docinabox_unpair" translatable="false">Unpair</string>
     <string name="docinabox_unpair_question" translatable="false">Stop sending glucose readings to DocInABox from this phone? The readings stay on the phone.</string>
     <string name="docinabox_privacy" translatable="false">Your sensor\'s readings go from this phone to DocInABox only. DocInABox Sugar never uploads to a sensor maker\'s cloud.</string>
+    <string name="docinabox_gs3_title" translatable="false">Sibionics account ID</string>
+    <string name="docinabox_gs3_help" translatable="false">A Sibionics GS3 sensor only connects with the account ID it was first used with. If you used this sensor with the Sibionics app, type that app\'s account ID. For a new sensor, choose a number other than 0 and use the same number for your next sensors. DocInABox Sugar does not sign in to Sibionics to look it up.</string>
 </resources>

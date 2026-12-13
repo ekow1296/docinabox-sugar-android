@@ -1,17 +1,24 @@
 #!/usr/bin/env bash
-# DocInABox Sugar: fails if a Sugar APK still contains Juggluco's ChatGPT chat, which signs in to OpenAI
-# and sends glucose, food and activity data to chatgpt.com (see SUGAR.md, "Clouds removed").
-# Looks for OpenAI hosts, the chat's JNI functions and the classes of Juggluco's chat screen in
+# DocInABox Sugar: fails if a Sugar APK still contains a third-party or maker cloud that SUGAR.md's
+# "Clouds removed" table says is removed:
+# - Juggluco's ChatGPT chat, which signs in to OpenAI and sends glucose, food and activity data to
+#   chatgpt.com: OpenAI hosts, the chat's JNI functions and screen classes, its file provider;
+# - the Sibionics GS3 cloud login, which sends the patient's Sibionics email and password to
+#   cgm.sibionics.io: Sibionics / Sisensing hosts, its request header and login path.
+# Looks in
 # - every file of the APK as raw bytes (dex, native libraries; ASCII and UTF-8 strings),
 # - the resource string pool, read with aapt2 (resources.arsc may hold UTF-16 strings),
-# and for the chat's file provider in the manifest (binary XML, read with aapt2).
+# - the manifest (binary XML, read with aapt2) for the chat's file provider.
 # Any error (unreadable APK, grep or aapt2 failing, no aapt2) is a failure, never a pass.
 #
-#   docinabox/build/check-no-chat.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/debug/*.apk
+#   docinabox/build/check-apk-clouds.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/debug/*.apk
 set -euo pipefail
 
 [ $# -ge 1 ] || { echo "usage: $0 APK..." >&2; exit 2; }
-patterns='chatgpt\.com|openai\.com|Java_tk_glucodata_JugglucoChat_|tk/glucodata/JugglucoChat\$'
+chat='chatgpt\.com|openai\.com|Java_tk_glucodata_JugglucoChat_|tk/glucodata/JugglucoChat\$'
+# Hosts, not Android package names: com.sisensing.gs3 and the like stay (Juggluco reads their broadcasts).
+sibionics='(sibionics|sisensing)\.(io|com|cn|net)|Sib-Agent|/center/app/user/login'
+patterns="$chat|$sibionics"
 
 aapt2=$( (ls -d "${ANDROID_HOME:-/nonexistent}"/build-tools/* 2>/dev/null || true) | sort -V | tail -1)/aapt2
 [ -x "$aapt2" ] || { echo "aapt2 not found: set ANDROID_HOME to an SDK with build-tools" >&2; exit 2; }
@@ -36,7 +43,7 @@ for apk in "$@"; do
     found=$(grep -rlaE "$patterns" "$tmp") || rc=$?
     [ $rc -le 1 ] || { echo "grep failed ($rc) on $apk" >&2; rm -rf "$tmp"; exit 2; }
     if [ $rc -eq 0 ]; then
-        echo "ChatGPT chat found in $apk:"
+        echo "Removed cloud code found in $apk:"
         while read -r f; do
             echo "  ${f#"$tmp"/}: $(grep -aoE "$patterns" "$f" | sort -u | head -5 | tr '\n' ' ')"
         done <<< "$found"
@@ -47,7 +54,7 @@ for apk in "$@"; do
     # Captured first: a pipe into grep -q could stop aapt2 early (SIGPIPE) and hide a match.
     strings=$("$aapt2" dump strings "$apk") || { echo "aapt2 dump strings failed on $apk" >&2; exit 2; }
     if has "$patterns" "$strings"; then
-        echo "ChatGPT chat's OpenAI hosts are in the resource strings of $apk"; bad=1
+        echo "Removed cloud hosts are in the resource strings of $apk"; bad=1
     fi
     manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk") \
         || { echo "aapt2 dump xmltree failed on $apk" >&2; exit 2; }
@@ -56,6 +63,6 @@ for apk in "$@"; do
         echo "ChatGPT chat's file provider is in the manifest of $apk"; bad=1
     fi
 
-    if [ $bad -eq 0 ]; then echo "No ChatGPT chat in $apk"; else failed=1; fi
+    if [ $bad -eq 0 ]; then echo "No ChatGPT chat or Sibionics cloud in $apk"; else failed=1; fi
 done
 exit $failed
