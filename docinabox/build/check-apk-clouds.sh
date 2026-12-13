@@ -9,6 +9,7 @@
 # - every file of the APK as raw bytes (dex, native libraries; ASCII and UTF-8 strings),
 # - the resource string pool, read with aapt2 (resources.arsc may hold UTF-16 strings),
 # - the manifest (binary XML, read with aapt2) for the chat's file provider.
+# Matching ignores case (Sibionics.COM is still a match).
 # Any error (unreadable APK, grep or aapt2 failing, no aapt2) is a failure, never a pass.
 #
 #   docinabox/build/check-apk-clouds.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/debug/*.apk
@@ -27,7 +28,7 @@ echo "Using $aapt2"
 # grep -q exits 0 (found), 1 (not found) or 2+ (error). Returns 0/1; exits the script on an error.
 has() {   # has PATTERN TEXT
     local rc=0
-    grep -qE "$1" <<<"$2" || rc=$?
+    grep -qiE "$1" <<<"$2" || rc=$?
     [ $rc -le 1 ] || { echo "grep failed ($rc)" >&2; exit 2; }
     return $rc
 }
@@ -40,12 +41,12 @@ for apk in "$@"; do
     unzip -q "$apk" -d "$tmp"
 
     rc=0
-    found=$(grep -rlaE "$patterns" "$tmp") || rc=$?
+    found=$(grep -rlaiE "$patterns" "$tmp") || rc=$?
     [ $rc -le 1 ] || { echo "grep failed ($rc) on $apk" >&2; rm -rf "$tmp"; exit 2; }
     if [ $rc -eq 0 ]; then
         echo "Removed cloud code found in $apk:"
         while read -r f; do
-            echo "  ${f#"$tmp"/}: $(grep -aoE "$patterns" "$f" | sort -u | head -5 | tr '\n' ' ')"
+            echo "  ${f#"$tmp"/}: $(grep -aoiE "$patterns" "$f" | sort -u | head -5 | tr '\n' ' ')"
         done <<< "$found"
         bad=1
     fi

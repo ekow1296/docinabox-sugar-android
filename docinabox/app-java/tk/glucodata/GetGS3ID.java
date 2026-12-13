@@ -9,6 +9,7 @@ import static tk.glucodata.util.getbutton;
 import static tk.glucodata.util.getlabel;
 
 import android.text.InputType;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -36,9 +37,19 @@ final class GetGS3ID {
         edit.setInputType(InputType.TYPE_CLASS_NUMBER);
         edit.setMinEms(10);
         edit.setHint(R.string.docinabox_gs3_title);
-        edit.setContentDescription(act.getString(R.string.docinabox_gs3_title));
+        // TalkBack reads the title as the field's label; no contentDescription, which would hide typed text.
+        edit.setId(View.generateViewId());
+        title.setLabelFor(edit.getId());
         if (old != 0L) edit.setText(Long.toString(old));
         var ok = getbutton(act, R.string.ok);
+        // Text at least 16sp and touch targets at least 48dp (design/README.md).
+        final int minTouch = (int) (GlucoseCurve.metrics.density * 48);
+        for (var v : new android.widget.TextView[]{title, help, edit, ok}) {
+            v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        }
+        edit.setMinHeight(minTouch);
+        ok.setMinHeight(minTouch);
+        ok.setMinWidth(minTouch);
 
         final int rand = (int) (GlucoseCurve.metrics.density * 10);
         final int siderand = (int) (GlucoseCurve.metrics.density * 20);
