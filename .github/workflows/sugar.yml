@@ -42,10 +42,13 @@ jobs:
           # Juggluco commits its author's local.properties; use this runner's SDK.
           printf 'sdk.dir=%s\ncmake.dir=%s/cmake/%s\n' "$ANDROID_HOME" "$ANDROID_HOME" "$CMAKE" > local.properties
       # Plain shell and GitHub-made actions instead of the third-party gradle/actions/setup-gradle.
-      # Same wrapper check it did: the wrapper jar must match Gradle's published checksum.
+      # Same wrapper check it did: the wrapper jar must match Gradle's published checksum for a real
+      # Gradle release. Juggluco's jar is Gradle 4.6's (it still runs 9.x), so check it against the
+      # version it was built from, read from the jar, not the distribution version.
       - name: Validate Gradle wrapper
         run: |
-          ver=$(sed -n 's#^distributionUrl=.*/gradle-\(.*\)-\(bin\|all\)\.zip$#\1#p' gradle/wrapper/gradle-wrapper.properties)
+          ver=$(unzip -p gradle/wrapper/gradle-wrapper.jar build-receipt.properties | sed -n 's/^versionNumber=//p' | tr -d '\r')
+          [[ "$ver" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "::error::cannot read the wrapper jar's Gradle version"; exit 1; }
           want=$(curl -fsSL "https://services.gradle.org/distributions/gradle-$ver-wrapper.jar.sha256")
           [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::no valid wrapper checksum for Gradle '$ver'"; exit 1; }
           echo "$want  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
@@ -102,10 +105,13 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "ndk;$NDK" "cmake;$CMAKE" > /dev/null
           printf 'sdk.dir=%s\ncmake.dir=%s/cmake/%s\n' "$ANDROID_HOME" "$ANDROID_HOME" "$CMAKE" > local.properties
       # Plain shell and GitHub-made actions instead of the third-party gradle/actions/setup-gradle.
-      # Same wrapper check it did: the wrapper jar must match Gradle's published checksum.
+      # Same wrapper check it did: the wrapper jar must match Gradle's published checksum for a real
+      # Gradle release. Juggluco's jar is Gradle 4.6's (it still runs 9.x), so check it against the
+      # version it was built from, read from the jar, not the distribution version.
       - name: Validate Gradle wrapper
         run: |
-          ver=$(sed -n 's#^distributionUrl=.*/gradle-\(.*\)-\(bin\|all\)\.zip$#\1#p' gradle/wrapper/gradle-wrapper.properties)
+          ver=$(unzip -p gradle/wrapper/gradle-wrapper.jar build-receipt.properties | sed -n 's/^versionNumber=//p' | tr -d '\r')
+          [[ "$ver" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "::error::cannot read the wrapper jar's Gradle version"; exit 1; }
           want=$(curl -fsSL "https://services.gradle.org/distributions/gradle-$ver-wrapper.jar.sha256")
           [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::no valid wrapper checksum for Gradle '$ver'"; exit 1; }
           echo "$want  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
