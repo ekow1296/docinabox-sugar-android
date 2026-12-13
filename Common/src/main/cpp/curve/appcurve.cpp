@@ -20,6 +20,15 @@ extern int *numheights;
 extern float tapx,tapy;
 extern void speak(const char *message) ;
 static int nrmenu=0,selmenu=0;
+// DocInABox Sugar: the graph menu's first item opens Juggluco's ChatGPT chat, which the Sugar build
+// leaves out (no OpenAI). There the menu starts at its second item: shown row i is menu item i+menuskip.
+static inline int menuskip(int menu) {
+#if defined(DOCINABOX) && !defined(WEAROS)
+    return menu==0?1:0;
+#else
+    return 0;
+#endif
+    }
 struct lastscan_t scantoshow={-1,nullptr}; 
 extern bool makepercetages() ;
 
@@ -595,7 +604,7 @@ static int64_t menutap(float x,float y) {
 
         LOGGER("menuitem %d\n",item);
     //    return doehier(getmenu(x),item);
-        return appcurve.doehier(selmenu,item,isRTL()!=(x>=mid));
+        return appcurve.doehier(selmenu,item+menuskip(selmenu),isRTL()!=(x>=mid));   // DocInABox Sugar: +menuskip
         }
     nrmenu=0;
     return -1LL;    
@@ -2127,20 +2136,6 @@ void      removemenus(const jugglucotext* text) {
         }
 #endif
 
-// DocInABox Sugar: the first graph menu item opens Juggluco's ChatGPT chat, which the Sugar build
-// leaves out (no OpenAI); its label is blank there, as Juggluco blanks the menus it removes.
-static const std::string_view *menulabels(const jugglucotext *text,int menu) {
-#if defined(DOCINABOX) && !defined(WEAROS)
-    if(menu==0) {
-        static thread_local std::string_view menu0[arsizer(jugglucotext::menustr0)];
-        std::copy(std::begin(text->menustr0),std::end(text->menustr0),menu0);
-        menu0[0]=""sv;
-        return menu0;
-        }
-#endif
-    return text->menustr[menu];
-    }
-
 
 constexpr const int maxmenulen= *std::max_element(std::begin(menulen),std::end(menulen));
 constexpr int maxmenu=arsizer(jugglucotext::menustr);
@@ -2241,8 +2236,12 @@ static bool speakmenutap(float x,float y) {
     int item=menuitemat(y);
     if(item>=0&&item<nrmenu) {
         LOGGER("menuitem selmenu=%d item=%d\n",selmenu,item);
+        item+=menuskip(selmenu);   // DocInABox Sugar
         auto options=optionsmenu[selmenu];
-        std::string_view label=menulabels(usedtext,selmenu)[item];   // DocInABox Sugar
+        std::string_view label=usedtext->menustr[selmenu][item];
+#ifdef DOCINABOX
+        if(label.empty()) return true;   // DocInABox Sugar: never speak a blank (removed) menu item
+#endif
         constexpr const int maxlabelbuf=80;
         char labelbuf[maxlabelbuf];
         if(isRTL()) {
@@ -2275,8 +2274,9 @@ extern bool hascalibrations;
 extern bool isRTL();
 
 void JCurve::showtextPortrait(NVGcontext* avg,time_t nu,int menu) {
-    const string_view *menuitem=menulabels(usedtext,menu);   // DocInABox Sugar
-    nrmenu=getmenulen(menu);
+    const int skip=menuskip(menu);   // DocInABox Sugar: skip, below too
+    const string_view *menuitem=usedtext->menustr[menu]+skip;
+    nrmenu=getmenulen(menu)-skip;
     portraitmenupos=true;
 
     constexpr const float randsize=
@@ -2310,8 +2310,8 @@ void JCurve::showtextPortrait(NVGcontext* avg,time_t nu,int menu) {
     const float prewidth=getsetlen(avg,50,50,preset,preset+presetlen,bounds);
     const float optwidth=getsetlen(avg,50,50,unsetmark,unsetmark+unsetmarklen,bounds);
 
-    const int **preoptions=hascalibrations?preoptionsmenu[menu]:nullptr;
-    const int **options=optionsmenu[menu];
+    const int **preoptions=hascalibrations&&preoptionsmenu[menu]?preoptionsmenu[menu]+skip:nullptr;
+    const int **options=optionsmenu[menu]?optionsmenu[menu]+skip:nullptr;
     const float prepend=preoptions?prewidth:0.0f;
     const float append=options?optwidth:0.0f;
     const float gap=xrand*.5f;
@@ -2471,8 +2471,9 @@ void JCurve::showtext(NVGcontext* avg, time_t nu, int menu) {
         }
     portraitmenupos=false;
 
-    const string_view *menuitem = menulabels(usedtext,menu);   // DocInABox Sugar
-    nrmenu = getmenulen(menu);
+    const int skip = menuskip(menu);   // DocInABox Sugar: skip, below too
+    const string_view *menuitem = usedtext->menustr[menu] + skip;
+    nrmenu = getmenulen(menu) - skip;
 
     constexpr const float randsize =
 #ifdef WEAROS
@@ -2508,8 +2509,8 @@ void JCurve::showtext(NVGcontext* avg, time_t nu, int menu) {
     static const float optwidth =
         getsetlen(avg, 50, 50, unsetmark, unsetmark + unsetmarklen, bounds);
 
-    const int **preoptions = hascalibrations ? preoptionsmenu[menu] : nullptr;
-    const int **options    = optionsmenu[menu];
+    const int **preoptions = hascalibrations && preoptionsmenu[menu] ? preoptionsmenu[menu] + skip : nullptr;
+    const int **options    = optionsmenu[menu] ? optionsmenu[menu] + skip : nullptr;
 
     const float prepend = preoptions ? prewidth : 0.0f;
     const float append  = options    ? optwidth : 0.0f;

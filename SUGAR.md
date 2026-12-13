@@ -29,9 +29,9 @@ Everything is switched on only by `-Pdocinabox=true`; without it the build is up
 | `docinabox/app-java/tk/glucodata/JugglucoChat.java` | An empty stand-in for Juggluco's ChatGPT chat (Sugar build only), so Juggluco's callers still compile. |
 | `docinabox/res/`, `docinabox/AndroidManifest.xml` | Name "DocInABox Sugar", DocInABox launcher icon, the pairing screen and its launcher entry; removes the chat's file provider. |
 | `docinabox/test/` | JVM unit tests for pairing codes, redeem answers, status lines and the User-Agent; `SugarNoChatTest` (only the empty chat stand-in is compiled). |
-| `docinabox/build/check-no-chat.sh` | Fails if a built APK holds the ChatGPT chat (OpenAI hosts, its JNI functions or classes, its file provider); CI runs it on the debug and release APKs. |
+| `docinabox/build/check-no-chat.sh` | Fails if a built APK holds the ChatGPT chat (OpenAI hosts in any file or in the resource strings, its JNI functions or classes, its file provider in the manifest); needs `aapt2` from `$ANDROID_HOME/build-tools` and fails if it is missing. CI runs it on the debug and release APKs. |
 | `docinabox/build/Dockerfile` | The Linux build environment (Juggluco does not build on Windows). |
-| Hooks in Juggluco's files | `Applic.java` (switch cloud uploads off at start), `Settings.java` (hide LibreView and Dexcom Clarity), `Backup.java` (hide internet mirroring and relay servers), `NightPost.java` (User-Agent, upload result), `Menus.java` (hide the ChatGPT button), `libreview.cpp` (LibreView thread never starts), `ICEConnect.hpp` (internet mirroring refused), `CMakeLists.txt` (ChatGPT chat's native client `jgchat` not built), `appcurve.cpp` (the graph menu's ChatGPT item is blank). Each is marked `DocInABox Sugar`. |
+| Hooks in Juggluco's files | `Applic.java` (switch cloud uploads off at start), `Settings.java` (hide LibreView and Dexcom Clarity), `Backup.java` (hide internet mirroring and relay servers), `NightPost.java` (User-Agent, upload result), `Menus.java` (hide the ChatGPT button), `libreview.cpp` (LibreView thread never starts), `ICEConnect.hpp` (internet mirroring refused), `CMakeLists.txt` (ChatGPT chat's native client `jgchat` not built), `appcurve.cpp` (the graph's tap menu starts after its ChatGPT item). Each is marked `DocInABox Sugar`. |
 
 ### Clouds removed
 
@@ -40,7 +40,7 @@ Everything is switched on only by `-Pdocinabox=true`; without it the build is up
 | LibreView upload, Libre receiver API | Abbott (libreview.io) | Never starts (`libreview.cpp`), switch hidden and forced off at start |
 | Dexcom Clarity | Dexcom | Not built (`-DCLARITY=OFF`), button hidden |
 | Internet mirroring (ICE) | Signalling server, Google STUN, Twilio / ExpressTurn relays | Refused in `ICEConnect.hpp`; controls hidden |
-| ChatGPT chat (`jgchat`, `JugglucoChat`): signs in to OpenAI, sends glucose, food and activity data | OpenAI (auth.openai.com, chatgpt.com) | Removed from the build: native client not compiled (CMake `DOCINABOX`), Java screen and file provider left out, menu button hidden and graph menu item blank; `check-no-chat.sh` checks the APK in CI |
+| ChatGPT chat (`jgchat`, `JugglucoChat`): signs in to OpenAI, sends glucose, food and activity data | OpenAI (auth.openai.com, chatgpt.com) | Removed from the build: native client not compiled (CMake `DOCINABOX`), Java screen and file provider left out, Menus button hidden; the graph's tap menu has no ChatGPT row (it starts at Juggluco's second item, taps still map to the right items); `check-no-chat.sh` checks the APK in CI |
 | Nightscout uploader | The configured Nightscout | Kept: set by pairing to DocInABox only |
 
 Local features stay: Wi-Fi and Bluetooth mirroring between the patient's own devices, the on-phone web server, Health Connect (on the phone), watch apps.
