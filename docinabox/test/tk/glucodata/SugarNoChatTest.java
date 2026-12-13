@@ -14,7 +14,7 @@ import org.junit.Test;
  * DocInABox Sugar leaves out Juggluco's ChatGPT chat (it signs in to OpenAI and sends glucose, food and
  * activity data to chatgpt.com). The Sugar variant must compile only the empty JugglucoChat from
  * docinabox/app-java: no native calls into the chat client, no file provider, nothing but show().
- * docinabox/build/check-no-chat.sh checks the built APK itself (dex, native libraries, manifest).
+ * docinabox/build/check-apk-clouds.sh checks the built APK itself (dex, native libraries, manifest).
  */
 public class SugarNoChatTest {
 

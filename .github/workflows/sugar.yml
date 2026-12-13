@@ -41,8 +41,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Unit tests and debug APK (arm64)
         run: ./gradlew $GRADLE_ARGS -Pabi=arm64-v8a :Common:testMobileLibre3SiDexNogoogleDebugUnitTest :Common:assembleMobileLibre3SiDexNogoogleDebug
-      - name: No ChatGPT chat in the debug APK
-        run: docinabox/build/check-no-chat.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/debug/*.apk
+      - name: No removed clouds (ChatGPT chat, Sibionics login) in the debug APK
+        run: docinabox/build/check-apk-clouds.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/debug/*.apk
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v7
@@ -87,8 +87,8 @@ jobs:
           if echo "$libs" | grep -Ei "native-algorithm|calibrat|/libinit\.so|libre_receiver|abbott|sibionics"; then
             echo "::error::a maker library is packaged"; exit 1; fi
           echo "APK_NAME=$(basename "$apk" .apk)-${GITHUB_SHA::7}-unsigned" >> "$GITHUB_ENV"
-      - name: No ChatGPT chat in the release APK
-        run: docinabox/build/check-no-chat.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/release/docinabox-sugar-*.apk
+      - name: No removed clouds (ChatGPT chat, Sibionics login) in the release APK
+        run: docinabox/build/check-apk-clouds.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/release/docinabox-sugar-*.apk
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:

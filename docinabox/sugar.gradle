@@ -13,6 +13,8 @@
 //   internet mirroring relays (-DDOCINABOX=1, see docinabox/README.md);
 // - leaves out Juggluco's ChatGPT chat (OpenAI, chatgpt.com): its native client jgchat (CMake
 //   -DDOCINABOX=ON) and its Java screen, replaced by an empty JugglucoChat in docinabox/app-java;
+// - leaves out the Sibionics GS3 cloud login (GS3ID, GetGS3ID: email and password to cgm.sibionics.io);
+//   docinabox/app-java's GetGS3ID only lets the patient type the GS3 account ID;
 // - adds the DocInABox pairing screen (docinabox/java, docinabox/res), its tests and a QR scanner;
 // - release APK docinabox-sugar-<version>.apk, signed only with the DocInABox Sugar key if present.
 
@@ -93,13 +95,20 @@ if (docinabox) {
         }
     }
 
-    // Juggluco's ChatGPT chat screen signs in to OpenAI and sends glucose, food and activity data to
-    // chatgpt.com: not compiled into Sugar. Its native client is left out by CMake (DOCINABOX=ON above);
-    // the empty JugglucoChat in docinabox/app-java keeps Juggluco's two callers compiling, and
-    // docinabox/AndroidManifest.xml removes the chat's file provider.
-    def jugglucoChat = file('src/mobile/java/tk/glucodata/JugglucoChat.java')
+    // Juggluco classes that talk to third-party or maker clouds, not compiled into Sugar. Each has a
+    // stand-in of the same name in docinabox/app-java, so Juggluco's callers still compile:
+    // - JugglucoChat: the ChatGPT chat signs in to OpenAI and sends glucose, food and activity data to
+    //   chatgpt.com. Its native client is left out by CMake (DOCINABOX=ON above), and
+    //   docinabox/AndroidManifest.xml removes its file provider; the stand-in does nothing.
+    // - GS3ID, GetGS3ID: "Retrieve from server" sends the patient's Sibionics email and password to
+    //   cgm.sibionics.io to look up the GS3 account ID. The GetGS3ID stand-in only lets the patient
+    //   type that ID (Juggluco's "Manually"); the GS3ID stand-in has no network code.
+    def cloudClasses = ['src/mobile/java/tk/glucodata/JugglucoChat.java',
+                        'src/mobile/java/tk/glucodata/GS3ID.java',
+                        'src/mobileSi/java/tk/glucodata/GetGS3ID.java'].collect { file(it) }
+    cloudClasses.each { if (!it.isFile()) throw new GradleException("DocInABox Sugar: ${it} moved; update sugar.gradle") }
     tasks.withType(JavaCompile).configureEach { task ->
-        if (task.name.contains('MobileLibre3SiDexNogoogle')) task.exclude { it.file == jugglucoChat }
+        if (task.name.contains('MobileLibre3SiDexNogoogle')) task.exclude { it.file in cloudClasses }
     }
 
     dependencies {
