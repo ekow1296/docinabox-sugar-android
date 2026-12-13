@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- DocInABox Sugar (variant manifest, merged over Juggluco's): the pairing screen, with its own
-     launcher entry "Sugar pairing". The QR scanner library brings its own CAMERA permission. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+     launcher entry "Sugar pairing". The QR scanner library brings its own CAMERA permission.
+     Juggluco's ChatGPT chat is not in Sugar, so neither is its file provider. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <application>
+        <provider
+            android:name="tk.glucodata.JugglucoChat$ExportProvider"
+            tools:node="remove" />
         <activity
             android:name="tk.glucodata.docinabox.PairActivity"
             android:exported="true"

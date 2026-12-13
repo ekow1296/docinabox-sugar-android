@@ -415,6 +415,7 @@ static private void showNow(MainActivity act) {
 	glucosefloatview.setChecked(Natives.getfloatglucose());
 
         var chatgptview=view.findViewById(R.id.chatgpt);
+        tk.glucodata.docinabox.Sugar.hide(chatgptview);   // DocInABox Sugar: no ChatGPT chat (OpenAI)
         chatgptview.setOnClickListener(v ->{
             removeContentView(view);
             JugglucoChat.show(act);
