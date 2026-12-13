@@ -11,6 +11,8 @@
 // - app ID gh.com.docinabox.sugar (also for the native data folder), name "DocInABox Sugar";
 // - compiles out maker and third-party cloud uploads: Dexcom Clarity (-DCLARITY=OFF), LibreView and
 //   internet mirroring relays (-DDOCINABOX=1, see docinabox/README.md);
+// - leaves out Juggluco's ChatGPT chat (OpenAI, chatgpt.com): its native client jgchat (CMake
+//   -DDOCINABOX=ON) and its Java screen, replaced by an empty JugglucoChat in docinabox/app-java;
 // - adds the DocInABox pairing screen (docinabox/java, docinabox/res), its tests and a QR scanner;
 // - release APK docinabox-sugar-<version>.apk, signed only with the DocInABox Sugar key if present.
 
@@ -81,13 +83,23 @@ if (docinabox) {
         }
         buildTypes {
             [debug, release].each { bt ->
-                bt.externalNativeBuild.cmake.arguments += ['-DCLARITY=OFF', '-DLIBRE2_EU_INDEPENDENT=ON']
+                // DOCINABOX=ON: CMakeLists.txt leaves out the ChatGPT chat's native client (jgchat).
+                bt.externalNativeBuild.cmake.arguments += ['-DCLARITY=OFF', '-DLIBRE2_EU_INDEPENDENT=ON', '-DDOCINABOX=ON']
                 bt.externalNativeBuild.cmake.cppFlags += ['-DDOCINABOX=1']
                 bt.externalNativeBuild.cmake.cFlags += ['-DDOCINABOX=1']
             }
             // Never Juggluco's public "everyone" key: the DocInABox Sugar key, or unsigned.
             release.signingConfig = sugarSigning.isEmpty() ? null : signingConfigs.docinaboxSugar
         }
+    }
+
+    // Juggluco's ChatGPT chat screen signs in to OpenAI and sends glucose, food and activity data to
+    // chatgpt.com: not compiled into Sugar. Its native client is left out by CMake (DOCINABOX=ON above);
+    // the empty JugglucoChat in docinabox/app-java keeps Juggluco's two callers compiling, and
+    // docinabox/AndroidManifest.xml removes the chat's file provider.
+    def jugglucoChat = file('src/mobile/java/tk/glucodata/JugglucoChat.java')
+    tasks.withType(JavaCompile).configureEach { task ->
+        if (task.name.contains('MobileLibre3SiDexNogoogle')) task.exclude { it.file == jugglucoChat }
     }
 
     dependencies {

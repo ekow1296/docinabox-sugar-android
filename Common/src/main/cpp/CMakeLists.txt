@@ -406,7 +406,9 @@ add_subdirectory(libjuice)
 
 
 if(JUGGLUCO_APP)
+if(NOT DOCINABOX)   # DocInABox Sugar: no ChatGPT chat (OpenAI, chatgpt.com) in the Sugar build
 include("${CMAKE_CURRENT_SOURCE_DIR}/jgchat/android/integration.cmake")
+endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/net/clarity/integration.cmake")
 endif()
 

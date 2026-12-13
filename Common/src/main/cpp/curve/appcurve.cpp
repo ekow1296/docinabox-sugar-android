@@ -2127,6 +2127,20 @@ void      removemenus(const jugglucotext* text) {
         }
 #endif
 
+// DocInABox Sugar: the first graph menu item opens Juggluco's ChatGPT chat, which the Sugar build
+// leaves out (no OpenAI); its label is blank there, as Juggluco blanks the menus it removes.
+static const std::string_view *menulabels(const jugglucotext *text,int menu) {
+#if defined(DOCINABOX) && !defined(WEAROS)
+    if(menu==0) {
+        static thread_local std::string_view menu0[arsizer(jugglucotext::menustr0)];
+        std::copy(std::begin(text->menustr0),std::end(text->menustr0),menu0);
+        menu0[0]=""sv;
+        return menu0;
+        }
+#endif
+    return text->menustr[menu];
+    }
+
 
 constexpr const int maxmenulen= *std::max_element(std::begin(menulen),std::end(menulen));
 constexpr int maxmenu=arsizer(jugglucotext::menustr);
@@ -2228,7 +2242,7 @@ static bool speakmenutap(float x,float y) {
     if(item>=0&&item<nrmenu) {
         LOGGER("menuitem selmenu=%d item=%d\n",selmenu,item);
         auto options=optionsmenu[selmenu];
-        std::string_view label=usedtext->menustr[selmenu][item];
+        std::string_view label=menulabels(usedtext,selmenu)[item];   // DocInABox Sugar
         constexpr const int maxlabelbuf=80;
         char labelbuf[maxlabelbuf];
         if(isRTL()) {
@@ -2261,7 +2275,7 @@ extern bool hascalibrations;
 extern bool isRTL();
 
 void JCurve::showtextPortrait(NVGcontext* avg,time_t nu,int menu) {
-    const string_view *menuitem=usedtext->menustr[menu];
+    const string_view *menuitem=menulabels(usedtext,menu);   // DocInABox Sugar
     nrmenu=getmenulen(menu);
     portraitmenupos=true;
 
@@ -2457,7 +2471,7 @@ void JCurve::showtext(NVGcontext* avg, time_t nu, int menu) {
         }
     portraitmenupos=false;
 
-    const string_view *menuitem = usedtext->menustr[menu];
+    const string_view *menuitem = menulabels(usedtext,menu);   // DocInABox Sugar
     nrmenu = getmenulen(menu);
 
     constexpr const float randsize =
