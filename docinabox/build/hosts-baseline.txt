@@ -3,8 +3,7 @@
 # The "net" lines may only shrink: removing a feature removes its line in the same change.
 # A new link, licence, schema, local, build or name line needs a reason a reviewer can check.
 # The DocInABox server is never here: pairing supplies it (debug builds default to localhost).
-10.0.2.2	local	The Android emulator's host: debug builds may pair with a test server there over http (PairingCode.java, docinabox/res-debug network security config)
-127.0.0.1	local	Juggluco's on-phone web server (Stats.java, WebPageUpload.java open it in the browser); help text; debug builds' cleartext exception for a test server (docinabox/res-debug)
+127.0.0.1	local	Juggluco's on-phone web server (Stats.java, WebPageUpload.java open it in the browser); help text
 ahost.org	local	Placeholder Nightscout address in help text (html.xml)
 apkcombo.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 apps.garmin.com	link	Garmin watch app page, opened in the browser (GarminStatus.java); help text
