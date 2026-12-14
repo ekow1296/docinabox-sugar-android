@@ -226,6 +226,7 @@ private static String gettoken(long now) {
 private static long uploadtime=System.currentTimeMillis();
 @Keep
 static public int upload(String httpurl,byte[] postdata,String secret,boolean put) {
+    if(!tk.glucodata.docinabox.Sugar.uploadAllowed(httpurl)) return -1;   // DocInABox Sugar: https only
     patch();
     uploadtime=System.currentTimeMillis();
     {if(doLog) {Log.i(LOG_ID,"upload("+httpurl+",#"+postdata.length+","+ secret+","+(put?"PUT":"POST")+")");};};
@@ -421,6 +422,7 @@ public static void  config(MainActivity act, View settingsview) {
             closerun.run();
             });
     save.setOnClickListener(v-> {
+            if(!tk.glucodata.docinabox.Sugar.nightscoutUrlAllowed(act, url.getText().toString())) return;   // DocInABox Sugar: https only
             act.poponback();
             closerun.run();
             setNightUploader(url.getText().toString(),editsecret.getText().toString(),activebox.isChecked(),isWearable?false:v3box.isChecked());

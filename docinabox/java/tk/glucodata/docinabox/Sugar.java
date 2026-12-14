@@ -28,6 +28,8 @@ public final class Sugar {
 
     public static final boolean ON = BuildConfig.DOCINABOX;
     static final String UA_PREFIX = "DocInABox-Sugar/";
+    /** Plain http to this phone or the emulator's host, for testing: debug builds only. */
+    static final boolean LOCAL_HTTP_ALLOWED = BuildConfig.DEBUG;
 
     /** User-Agent for Nightscout uploads, so the server records source_app docinabox-sugar/<version>; null upstream. */
     public static String userAgentOrNull() {
@@ -49,9 +51,35 @@ public final class Sugar {
         if (!ON) return;
         try {
             if (tk.glucodata.Natives.getuselibreview()) tk.glucodata.Natives.setuselibreview(false);
+            // A Nightscout address that is not https (set before this version): stop sending to it.
+            String night = tk.glucodata.Natives.getnightuploadurl();
+            if (!nightscoutUrlOk(night, true, LOCAL_HTTP_ALLOWED)) {
+                tk.glucodata.Natives.setNightUploader(night, tk.glucodata.Natives.getnightuploadsecret(), false,
+                        tk.glucodata.Natives.getnightscoutV3());
+            }
         } catch (Throwable ignored) {
             // natives not loaded (start-up stopped early): nothing can upload either
         }
+    }
+
+    /**
+     * Nightscout settings, Save: Sugar sends readings and its token only over https. Refuses any other
+     * address with a message for the patient. An empty address (switching the uploader off) is fine.
+     */
+    public static boolean nightscoutUrlAllowed(Context context, String url) {
+        if (nightscoutUrlOk(url, ON, LOCAL_HTTP_ALLOWED)) return true;
+        android.widget.Toast.makeText(context, PairingCode.NOT_SECURE, android.widget.Toast.LENGTH_LONG).show();
+        return false;
+    }
+
+    /** Every Nightscout request: false (do not send) for an address that is not https. */
+    public static boolean uploadAllowed(String url) {
+        return nightscoutUrlOk(url, ON, LOCAL_HTTP_ALLOWED);
+    }
+
+    static boolean nightscoutUrlOk(String url, boolean on, boolean localHttp) {
+        if (!on || url == null || url.trim().isEmpty()) return true;
+        return PairingCode.serverOrNull(url, localHttp) != null;
     }
 
     /** Every Nightscout upload's HTTP status; a 401 means this phone was unpaired on the website. */

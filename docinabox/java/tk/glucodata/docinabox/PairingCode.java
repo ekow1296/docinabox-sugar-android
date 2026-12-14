@@ -11,6 +11,8 @@ import java.util.Locale;
  */
 public final class PairingCode {
     public static final String QR_PREFIX = "docinabox-pair:";
+    /** For a server address that is not https (patient wording, voice rules). */
+    public static final String NOT_SECURE = "This address is not secure. Use the QR code on your DocInABox page.";
     private static final String ALPHABET_RE = "[A-HJ-NP-Z2-9]{12}";
 
     /** The server from the QR code, or null when the code was typed. */
@@ -37,7 +39,7 @@ public final class PairingCode {
         if (bar <= 0) throw new IllegalArgumentException("This is not a DocInABox pairing code.");
         String server = serverOrNull(rest.substring(0, bar));
         if (server == null) {
-            throw new IllegalArgumentException("The server in the code must use https:// (or http://localhost for USB testing).");
+            throw new IllegalArgumentException(NOT_SECURE);
         }
         return new PairingCode(server, normalise(rest.substring(bar + 1)));
     }
@@ -55,15 +57,23 @@ public final class PairingCode {
         return c;
     }
 
-    /** https://host[:port][/path] or http://localhost / 127.0.0.1 (testing over USB); without a trailing slash. */
+    /**
+     * https://host[:port][/path], without a trailing slash; null for anything else. Debug builds also
+     * take http to this phone or the emulator's host (localhost, 127.0.0.1, 10.0.2.2) for testing;
+     * a release build never sends a token or readings over plain http.
+     */
     public static String serverOrNull(String url) {
+        return serverOrNull(url, Sugar.LOCAL_HTTP_ALLOWED);
+    }
+
+    static String serverOrNull(String url, boolean localHttp) {
         if (url == null) return null;
         try {
             URI u = new URI(url.trim());
             String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
             String host = u.getHost();
             if (host == null || u.getUserInfo() != null || u.getQuery() != null || u.getFragment() != null) return null;
-            boolean local = host.equals("localhost") || host.equals("127.0.0.1");
+            boolean local = localHttp && (host.equals("localhost") || host.equals("127.0.0.1") || host.equals("10.0.2.2"));
             if (!scheme.equals("https") && !(scheme.equals("http") && local)) return null;
             String s = u.toString();
             while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
