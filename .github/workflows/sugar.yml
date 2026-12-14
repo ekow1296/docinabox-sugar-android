@@ -52,6 +52,9 @@ jobs:
           want=$(curl -fsSL "https://services.gradle.org/distributions/gradle-$ver-wrapper.jar.sha256")
           [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::no valid wrapper checksum for Gradle '$ver'"; exit 1; }
           echo "$want  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+      # The distribution the wrapper downloads: pinned to Gradle's published SHA-256 (self-test first).
+      - name: Gradle distribution pinned to its published checksum
+        run: docinabox/build/test-check-gradle-distribution.sh && docinabox/build/check-gradle-distribution.sh
       - name: Restore Gradle cache
         id: gradle-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -121,6 +124,9 @@ jobs:
           want=$(curl -fsSL "https://services.gradle.org/distributions/gradle-$ver-wrapper.jar.sha256")
           [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::no valid wrapper checksum for Gradle '$ver'"; exit 1; }
           echo "$want  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+      # The distribution the wrapper downloads: pinned to Gradle's published SHA-256 (self-test first).
+      - name: Gradle distribution pinned to its published checksum
+        run: docinabox/build/test-check-gradle-distribution.sh && docinabox/build/check-gradle-distribution.sh
       - name: Restore Gradle cache
         id: gradle-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -33,5 +33,32 @@ case_ fail "mismatched quotes"                     "      - uses: \"actions/chec
 case_ fail "value on the next line"                "      - uses:
           actions/checkout@v7"
 case_ fail "no actions at all"                     "      - run: make"
+case_ fail "escaped key (\\x73)"                   "      - uses: actions/checkout@$sha
+      - \"u\\x73es\": actions/checkout@v7"
+case_ fail "escaped key (\\u0075)"                 "      - uses: actions/checkout@$sha
+      - \"\\u0075ses\": actions/checkout@v7"
+case_ fail "single-quoted key"                     "      - 'uses': actions/checkout@v7"
+case_ fail "explicit key"                          "      - uses: actions/checkout@$sha
+      - ? uses
+        : actions/checkout@v7"
+case_ fail "explicit quoted key, pinned elsewhere" "      - uses: actions/checkout@$sha
+      - ? \"uses\"
+        : evil/action@$sha"
+case_ fail "folded value"                          "      - uses: >-
+          actions/checkout@v7"
+case_ fail "value from an alias"                   "x: &a actions/checkout@v7
+y:
+  - uses: *a"
+case_ fail "key given twice"                       "      - uses: actions/checkout@$sha
+        uses: actions/setup-java@$sha"
+case_ fail "SHA with a trailing newline escape"    "      - uses: \"actions/checkout@$sha\\n\""
+case_ fail "not valid YAML"                        "      - uses: actions/checkout@$sha
+     bad: [indent"
+case_ pass "a pinned action in a nested mapping"   "jobs:
+  a:
+    steps:
+      - name: x
+        uses: actions/checkout@$sha
+        with: {fetch-depth: 1}"
 if [ "$fails" -gt 0 ]; then echo "$fails case(s) failed"; exit 1; fi
 echo "All guard cases passed."
