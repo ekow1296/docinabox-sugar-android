@@ -61,8 +61,9 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-sugar-tests-${{ runner.os }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', '**/*.gradle') }}
           restore-keys: gradle-sugar-tests-${{ runner.os }}-
-      - name: Unit tests and debug APK (arm64)
-        run: ./gradlew $GRADLE_ARGS -Pabi=arm64-v8a :Common:testMobileLibre3SiDexNogoogleDebugUnitTest :Common:assembleMobileLibre3SiDexNogoogleDebug :Common:sugarSourceList
+      # Every ABI the release build packages (no -Pabi), so the host check reads each one's native code.
+      - name: Unit tests and debug APK (every release ABI)
+        run: ./gradlew $GRADLE_ARGS :Common:testMobileLibre3SiDexNogoogleDebugUnitTest :Common:assembleMobileLibre3SiDexNogoogleDebug :Common:sugarSourceList
       - name: No removed clouds (ChatGPT, Sibionics login, LibreView, Clarity, internet mirroring) in the debug APK
         run: docinabox/build/check-apk-clouds.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/debug/*.apk
       # Every host named in the Java, Kotlin, resources and C/C++ compiled into Sugar, against
@@ -71,6 +72,12 @@ jobs:
         run: docinabox/build/test-check-hosts.sh
       - name: No hosts beyond the baseline
         run: docinabox/build/check-hosts.sh
+      # What ships: the strings of every dex file and native library in the APK (dependencies and
+      # prebuilt libraries included), against the same baseline. Self-test first.
+      - name: APK host check self-test
+        run: docinabox/build/test-check-apk-hosts.sh
+      - name: No hosts beyond the baseline in the debug APK
+        run: docinabox/build/check-apk-hosts.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/debug/*.apk
       # Only main writes the cache; other branches reuse it.
       - name: Stop Gradle daemon before saving the cache
         if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
@@ -160,6 +167,8 @@ jobs:
           echo "APK_NAME=$(basename "$apk" .apk)-${GITHUB_SHA::7}-unsigned" >> "$GITHUB_ENV"
       - name: No removed clouds (ChatGPT, Sibionics login, LibreView, Clarity, internet mirroring) in the release APK
         run: docinabox/build/check-apk-clouds.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/release/docinabox-sugar-*.apk
+      - name: No hosts beyond the baseline in the release APK
+        run: docinabox/build/check-apk-hosts.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/release/docinabox-sugar-*.apk
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
