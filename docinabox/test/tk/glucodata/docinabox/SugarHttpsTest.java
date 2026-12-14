@@ -111,12 +111,29 @@ public class SugarHttpsTest {
         String night = read("Common/src/main/java/tk/glucodata/NightPost.java");
         assertTrue("Save refuses an http address",
                 night.contains("if(!tk.glucodata.docinabox.Sugar.nightscoutUrlAllowed(act, url.getText().toString())) return;"));
-        assertTrue("upload sends nothing to an address pairing did not set",
-                night.contains("if(!tk.glucodata.docinabox.Sugar.uploadAllowed(httpurl)) return -1;"));
+        assertTrue("upload sends nothing to an address pairing did not set, and says so",
+                night.contains("if(!tk.glucodata.docinabox.Sugar.uploadAllowed(httpurl)) { uploadstatus=tk.glucodata.docinabox.Sugar.NOT_SENT; return -1; }"));
+        assertTrue("delete asks first",
+                night.contains("if(!tk.glucodata.docinabox.Sugar.uploadAllowed(urlstring)) { uploadstatus=tk.glucodata.docinabox.Sugar.NOT_SENT; return false; }"));
+        assertTrue("the v3 token request asks first",
+                night.contains("if(!tk.glucodata.docinabox.Sugar.uploadAllowed(authstr)) { uploadstatus=tk.glucodata.docinabox.Sugar.NOT_SENT; return \"\"; }"));
+        // Each hook comes before its request is made.
+        assertTrue(night.indexOf("uploadAllowed(urlstring)") < night.indexOf("url.openConnection()"));
+        assertTrue(night.indexOf("uploadAllowed(authstr)") < night.indexOf("new URL(authstr)"));
         assertTrue("the address and secret are read-only",
                 night.contains("tk.glucodata.docinabox.Sugar.lockNightscout(url, editsecret, visible, v3box);"));
         assertTrue("the web server's page upload is hidden",
                 read("Common/src/mobile/java/tk/glucodata/Nightscout.java").contains("tk.glucodata.docinabox.Sugar.hide(UploadWeb);"));
+        assertTrue("the web server answers this phone only",
+                read("Common/src/mobile/java/tk/glucodata/Nightscout.java").contains("tk.glucodata.docinabox.Sugar.webServerLocalOnly(local);"));
+    }
+
+    @Test
+    public void refusedSendsShowAStatusLine() {
+        assertEquals("Readings are not being sent because the address is not the one set at pairing. Pair again on the Sugar pairing screen.",
+                Sugar.NOT_SENT);
+        assertEquals("Paired with Ama.\n" + Sugar.NOT_SENT, SugarPairing.withNotSent("Paired with Ama.", true));
+        assertEquals("Paired with Ama.", SugarPairing.withNotSent("Paired with Ama.", false));
     }
 
     @Test

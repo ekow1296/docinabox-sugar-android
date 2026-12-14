@@ -23,6 +23,8 @@ public final class SugarPairing {
     static final String KEY_LAST_OK = "last_ok";
     /** The Nightscout address pairing set: the only one Juggluco's uploader may send to. */
     static final String KEY_NIGHTSCOUT = "nightscout_url";
+    /** A Nightscout request was refused because its address is not the paired one (cleared by a sent upload or pairing). */
+    static final String KEY_NOT_SENT = "not_sent_wrong_address";
 
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -67,6 +69,7 @@ public final class SugarPairing {
                 .putBoolean(KEY_PAIRED, true)
                 .putString(KEY_NAME, ok.patientName)
                 .putBoolean(KEY_UNPAIRED_BY_SERVER, false)
+                .remove(KEY_NOT_SENT)
                 .remove(KEY_LAST_OK)
                 .apply();
     }
@@ -75,7 +78,7 @@ public final class SugarPairing {
     public static void forget(Context c) {
         tk.glucodata.Natives.setNightUploader("", "", false, false);
         prefs(c).edit().putBoolean(KEY_PAIRED, false).remove(KEY_NAME).putBoolean(KEY_UNPAIRED_BY_SERVER, false)
-                .remove(KEY_LAST_OK).remove(KEY_NIGHTSCOUT).apply();
+                .remove(KEY_LAST_OK).remove(KEY_NIGHTSCOUT).remove(KEY_NOT_SENT).apply();
     }
 
     static void recordUploadResult(Context c, int httpCode) {
@@ -88,15 +91,27 @@ public final class SugarPairing {
                 p.edit().putBoolean(KEY_UNPAIRED_BY_SERVER, true).apply();
             }
         } else if (httpCode == 200 || httpCode == 201) {
-            p.edit().putLong(KEY_LAST_OK, System.currentTimeMillis()).apply();
+            p.edit().putLong(KEY_LAST_OK, System.currentTimeMillis()).remove(KEY_NOT_SENT).apply();
         }
+    }
+
+    static void recordNotSent(Context c) {
+        SharedPreferences p = prefs(c);
+        if (p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_NOT_SENT, false)) p.edit().putBoolean(KEY_NOT_SENT, true).apply();
     }
 
     /** One line for the pairing screen. */
     public static String status(Context c) {
         SharedPreferences p = prefs(c);
-        return statusText(p.getBoolean(KEY_PAIRED, false), p.getBoolean(KEY_UNPAIRED_BY_SERVER, false),
+        String s = statusText(p.getBoolean(KEY_PAIRED, false), p.getBoolean(KEY_UNPAIRED_BY_SERVER, false),
                 p.getString(KEY_NAME, null), p.getLong(KEY_LAST_OK, 0L));
+        return withNotSent(s, p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false)
+                && p.getBoolean(KEY_NOT_SENT, false));
+    }
+
+    /** Adds the "not being sent" line when a request went nowhere because of its address. */
+    static String withNotSent(String status, boolean notSent) {
+        return notSent ? status + "\n" + Sugar.NOT_SENT : status;
     }
 
     static String statusText(boolean paired, boolean unpairedByServer, String name, long lastOkMillis) {

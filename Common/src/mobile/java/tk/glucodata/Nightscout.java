@@ -210,6 +210,7 @@ public static void show(MainActivity context,View parent) {
 			 (buttonView,  isChecked) -> {
 				Natives.setXdripServerLocal(isChecked);
 			 });
+	tk.glucodata.docinabox.Sugar.webServerLocalOnly(local);   // DocInABox Sugar: web server answers this phone only
 
 	var privkey=getbutton(context,R.string.privatekey);
 	privkey.setOnClickListener(

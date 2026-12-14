@@ -68,6 +68,8 @@ public final class Sugar {
         } catch (Throwable ignored) {
             // natives not loaded (start-up stopped early): nothing can upload either
         }
+        webServerLocalOnly(null);
+        SugarMirror.enforce();
     }
 
     /** Patient text when the Nightscout address is changed by hand (voice rules). */
@@ -105,11 +107,35 @@ public final class Sugar {
         return false;
     }
 
-    /** Every Nightscout request: false (do not send) unless it goes to the address pairing set. */
+    /** Status line when a Nightscout request was not sent to an address pairing did not set (voice rules). */
+    public static final String NOT_SENT =
+            "Readings are not being sent because the address is not the one set at pairing. Pair again on the Sugar pairing screen.";
+
+    /**
+     * Every Nightscout request (upload, delete, v3 token): false (do not send) unless it goes to the
+     * address pairing set. A refusal is kept so the pairing screen says why nothing is sent.
+     */
     public static boolean uploadAllowed(String url) {
         if (!ON) return true;
         Context c = tk.glucodata.Applic.app;
-        return nightscoutUploadOk(url, c == null ? null : SugarPairing.nightscoutUrl(c), true, LOCAL_HTTP_ALLOWED);
+        boolean ok = nightscoutUploadOk(url, c == null ? null : SugarPairing.nightscoutUrl(c), true, LOCAL_HTTP_ALLOWED);
+        if (!ok && c != null) SugarPairing.recordNotSent(c);
+        return ok;
+    }
+
+    /**
+     * Juggluco's on-phone web server: in Sugar it answers only this phone (127.0.0.1 and the phone's
+     * own address), never the local network over plain http. The "Local only" box is ticked and hidden.
+     */
+    public static void webServerLocalOnly(View localOnlyBox) {
+        if (!ON) return;
+        try {
+            if (!tk.glucodata.Natives.getXdripServerLocal()) tk.glucodata.Natives.setXdripServerLocal(true);
+        } catch (Throwable ignored) {
+            // natives not loaded: the server is not running either
+        }
+        if (localOnlyBox instanceof android.widget.CompoundButton) ((android.widget.CompoundButton) localOnlyBox).setChecked(true);
+        hide(localOnlyBox);
     }
 
     /** True when [url] is the paired Nightscout address or below it, and that address is https. */
