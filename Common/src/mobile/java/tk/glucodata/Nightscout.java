@@ -229,6 +229,7 @@ public static void show(MainActivity context,View parent) {
 	var UploadWeb=new android.widget.Button(context);
 	UploadWeb.setText(R.string.webuploadpages);
 	UploadWeb.setOnClickListener(v->WebPageUpload.show(context));
+	tk.glucodata.docinabox.Sugar.hide(UploadWeb);   // DocInABox Sugar: no added pages (they could send readings elsewhere)
 
 
 	var Close=getbutton(context,R.string.closename);

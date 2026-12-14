@@ -74,14 +74,36 @@ public class SugarHttpsTest {
         assertTrue(Redeem.classify(201, body) instanceof Redeem.Refused);
     }
 
+    static final String PAIRED = "https://api.docinabox.com.gh/ns/d-abc";
+
     @Test
-    public void nightscoutSettingsTakeOnlyHttpsInSugar() {
-        assertTrue(Sugar.nightscoutUrlOk("https://api.docinabox.com.gh/ns/abc", true, false));
-        assertTrue("switching the uploader off", Sugar.nightscoutUrlOk("", true, false));
-        assertFalse(Sugar.nightscoutUrlOk("http://api.docinabox.com.gh/ns/abc", true, false));
-        assertFalse(Sugar.nightscoutUrlOk("http://localhost:1337", true, false));
-        assertTrue("debug test server", Sugar.nightscoutUrlOk("http://localhost:1337", true, true));
-        assertTrue("upstream Juggluco is unchanged", Sugar.nightscoutUrlOk("http://my.nightscout.example", false, false));
+    public void nightscoutSendsOnlyToThePairedAddress() {
+        assertTrue(Sugar.nightscoutUploadOk(PAIRED, PAIRED, true, false));
+        assertTrue(Sugar.nightscoutUploadOk(PAIRED + "/", PAIRED, true, false));
+        assertTrue(Sugar.nightscoutUploadOk(PAIRED + "/api/v1/entries", PAIRED, true, false));
+        assertTrue(Sugar.nightscoutUploadOk(PAIRED + "/api/v3/entries?x=1", PAIRED, true, false));
+        assertFalse("another Nightscout", Sugar.nightscoutUploadOk("https://my.nightscout.example/api/v1/entries", PAIRED, true, false));
+        assertFalse("another phone's address", Sugar.nightscoutUploadOk("https://api.docinabox.com.gh/ns/d-xyz", PAIRED, true, false));
+        assertFalse("a look-alike path", Sugar.nightscoutUploadOk(PAIRED + "evil/api/v1/entries", PAIRED, true, false));
+        assertFalse("a look-alike host", Sugar.nightscoutUploadOk("https://api.docinabox.com.gh.evil.example/ns/d-abc", PAIRED, true, false));
+        assertFalse("http", Sugar.nightscoutUploadOk("http://api.docinabox.com.gh/ns/d-abc", "http://api.docinabox.com.gh/ns/d-abc", true, false));
+        assertFalse("not paired", Sugar.nightscoutUploadOk(PAIRED, null, true, false));
+        assertFalse("empty address", Sugar.nightscoutUploadOk("", PAIRED, true, false));
+        assertTrue("debug test server", Sugar.nightscoutUploadOk("http://localhost:8000/ns/d-abc/api/v1/entries",
+                "http://localhost:8000/ns/d-abc", true, true));
+        assertTrue("upstream Juggluco is unchanged", Sugar.nightscoutUploadOk("http://my.nightscout.example", null, false, false));
+    }
+
+    @Test
+    public void anEmptyAddressCanBeSavedToSwitchTheUploaderOff() {
+        assertTrue(Sugar.nightscoutUrlAllowed(null, ""));
+        assertTrue(Sugar.nightscoutUrlAllowed(null, "  "));
+    }
+
+    @Test
+    public void settingsMessagesFollowTheVoiceRules() {
+        assertEquals("This address is set when you pair. To change it, pair again on the Sugar pairing screen.",
+                Sugar.SET_BY_PAIRING);
     }
 
     @Test
@@ -89,8 +111,12 @@ public class SugarHttpsTest {
         String night = read("Common/src/main/java/tk/glucodata/NightPost.java");
         assertTrue("Save refuses an http address",
                 night.contains("if(!tk.glucodata.docinabox.Sugar.nightscoutUrlAllowed(act, url.getText().toString())) return;"));
-        assertTrue("upload sends nothing to an http address",
+        assertTrue("upload sends nothing to an address pairing did not set",
                 night.contains("if(!tk.glucodata.docinabox.Sugar.uploadAllowed(httpurl)) return -1;"));
+        assertTrue("the address and secret are read-only",
+                night.contains("tk.glucodata.docinabox.Sugar.lockNightscout(url, editsecret, visible, v3box);"));
+        assertTrue("the web server's page upload is hidden",
+                read("Common/src/mobile/java/tk/glucodata/Nightscout.java").contains("tk.glucodata.docinabox.Sugar.hide(UploadWeb);"));
     }
 
     @Test

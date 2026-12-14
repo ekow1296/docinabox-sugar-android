@@ -21,6 +21,8 @@ public final class SugarPairing {
     static final String KEY_NAME = "patient_name";
     static final String KEY_UNPAIRED_BY_SERVER = "unpaired_by_server";
     static final String KEY_LAST_OK = "last_ok";
+    /** The Nightscout address pairing set: the only one Juggluco's uploader may send to. */
+    static final String KEY_NIGHTSCOUT = "nightscout_url";
 
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -39,6 +41,17 @@ public final class SugarPairing {
 
     public static boolean isPaired(Context c) { return prefs(c).getBoolean(KEY_PAIRED, false); }
 
+    /** The Nightscout address pairing set, or null (not paired, or paired by a version before it was kept). */
+    public static String nightscoutUrl(Context c) {
+        SharedPreferences p = prefs(c);
+        return p.getBoolean(KEY_PAIRED, false) ? p.getString(KEY_NIGHTSCOUT, null) : null;
+    }
+
+    /** Pairings from before this version: keep the https address they set, once. */
+    static void adoptNightscoutUrl(Context c, String url) {
+        prefs(c).edit().putString(KEY_NIGHTSCOUT, url).apply();
+    }
+
     public static boolean unpairedByServer(Context c) { return prefs(c).getBoolean(KEY_UNPAIRED_BY_SERVER, false); }
 
     /** The server remembered from the last scanned QR code, or null. */
@@ -50,6 +63,7 @@ public final class SugarPairing {
         tk.glucodata.Natives.setNightUploader(ok.nightscoutUrl, ok.token, true, false);
         prefs(c).edit()
                 .putString(KEY_SERVER, server)
+                .putString(KEY_NIGHTSCOUT, ok.nightscoutUrl)
                 .putBoolean(KEY_PAIRED, true)
                 .putString(KEY_NAME, ok.patientName)
                 .putBoolean(KEY_UNPAIRED_BY_SERVER, false)
@@ -61,7 +75,7 @@ public final class SugarPairing {
     public static void forget(Context c) {
         tk.glucodata.Natives.setNightUploader("", "", false, false);
         prefs(c).edit().putBoolean(KEY_PAIRED, false).remove(KEY_NAME).putBoolean(KEY_UNPAIRED_BY_SERVER, false)
-                .remove(KEY_LAST_OK).apply();
+                .remove(KEY_LAST_OK).remove(KEY_NIGHTSCOUT).apply();
     }
 
     static void recordUploadResult(Context c, int httpCode) {

@@ -51,9 +51,17 @@ public final class Sugar {
         if (!ON) return;
         try {
             if (tk.glucodata.Natives.getuselibreview()) tk.glucodata.Natives.setuselibreview(false);
-            // A Nightscout address that is not https (set before this version): stop sending to it.
+            // Juggluco's Nightscout uploader may send only to the address pairing set (https). One set by
+            // hand, or by a version before this one, is switched off; a pairing from before this version
+            // keeps its address if it is https.
+            Context c = tk.glucodata.Applic.app;
             String night = tk.glucodata.Natives.getnightuploadurl();
-            if (!nightscoutUrlOk(night, true, LOCAL_HTTP_ALLOWED)) {
+            String paired = c == null ? null : SugarPairing.nightscoutUrl(c);
+            if (c != null && paired == null && SugarPairing.isPaired(c) && PairingCode.serverOrNull(night, LOCAL_HTTP_ALLOWED) != null) {
+                SugarPairing.adoptNightscoutUrl(c, night);
+                paired = night;
+            }
+            if (!isBlank(night) && !nightscoutUploadOk(night, paired, true, LOCAL_HTTP_ALLOWED)) {
                 tk.glucodata.Natives.setNightUploader(night, tk.glucodata.Natives.getnightuploadsecret(), false,
                         tk.glucodata.Natives.getnightscoutV3());
             }
@@ -62,25 +70,61 @@ public final class Sugar {
         }
     }
 
+    /** Patient text when the Nightscout address is changed by hand (voice rules). */
+    public static final String SET_BY_PAIRING =
+            "This address is set when you pair. To change it, pair again on the Sugar pairing screen.";
+
     /**
-     * Nightscout settings, Save: Sugar sends readings and its token only over https. Refuses any other
-     * address with a message for the patient. An empty address (switching the uploader off) is fine.
+     * Juggluco's Nightscout settings: the address and secret come from pairing only, so they are shown
+     * read-only, the secret cannot be revealed, and the V3 test switch is off. "Active" stays (the
+     * patient can pause sending).
+     */
+    public static void lockNightscout(android.widget.TextView url, android.widget.TextView secret, View reveal,
+                                      android.widget.CompoundButton v3) {
+        if (!ON) return;
+        for (android.widget.TextView t : new android.widget.TextView[]{url, secret}) {
+            if (t == null) continue;
+            t.setEnabled(false);
+            t.setFocusable(false);
+            t.setKeyListener(null);
+        }
+        hide(reveal);
+        if (v3 != null) v3.setEnabled(false);
+    }
+
+    /**
+     * Nightscout settings, Save: only the address pairing set (https). Anything else is refused with a
+     * message for the patient.
      */
     public static boolean nightscoutUrlAllowed(Context context, String url) {
-        if (nightscoutUrlOk(url, ON, LOCAL_HTTP_ALLOWED)) return true;
-        android.widget.Toast.makeText(context, PairingCode.NOT_SECURE, android.widget.Toast.LENGTH_LONG).show();
+        if (!ON || isBlank(url)) return true;   // empty: the patient switches the uploader off
+        String paired = SugarPairing.nightscoutUrl(context);
+        if (nightscoutUploadOk(url, paired, true, LOCAL_HTTP_ALLOWED)) return true;
+        String why = PairingCode.serverOrNull(url, LOCAL_HTTP_ALLOWED) == null ? PairingCode.NOT_SECURE : SET_BY_PAIRING;
+        android.widget.Toast.makeText(context, why, android.widget.Toast.LENGTH_LONG).show();
         return false;
     }
 
-    /** Every Nightscout request: false (do not send) for an address that is not https. */
+    /** Every Nightscout request: false (do not send) unless it goes to the address pairing set. */
     public static boolean uploadAllowed(String url) {
-        return nightscoutUrlOk(url, ON, LOCAL_HTTP_ALLOWED);
+        if (!ON) return true;
+        Context c = tk.glucodata.Applic.app;
+        return nightscoutUploadOk(url, c == null ? null : SugarPairing.nightscoutUrl(c), true, LOCAL_HTTP_ALLOWED);
     }
 
-    static boolean nightscoutUrlOk(String url, boolean on, boolean localHttp) {
-        if (!on || url == null || url.trim().isEmpty()) return true;
-        return PairingCode.serverOrNull(url, localHttp) != null;
+    /** True when [url] is the paired Nightscout address or below it, and that address is https. */
+    static boolean nightscoutUploadOk(String url, String paired, boolean on, boolean localHttp) {
+        if (!on) return true;
+        if (isBlank(url) || isBlank(paired)) return false;
+        String base = PairingCode.serverOrNull(paired, localHttp);
+        if (base == null) return false;
+        String u = url.trim();
+        while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+        // base has no trailing slash, so "/" or "?" after it ends its host and path: no look-alike host.
+        return u.equals(base) || u.startsWith(base + "/") || u.startsWith(base + "?");
     }
+
+    private static boolean isBlank(String s) { return s == null || s.trim().isEmpty(); }
 
     /** Every Nightscout upload's HTTP status; a 401 means this phone was unpaired on the website. */
     public static void uploadResult(int httpCode) {

@@ -322,6 +322,7 @@ public static void  config(MainActivity act, View settingsview) {
        visible.setButtonDrawable(R.drawable.password_visible);
       visible.setMinimumWidth(0);
       visible.setMinWidth(0);
+    tk.glucodata.docinabox.Sugar.lockNightscout(url, editsecret, visible, v3box);   // DocInABox Sugar: set only by pairing
         getMargins(wake).topMargin= (int)(GlucoseCurve.metrics.density*7.0);
        //visible.setText(R.string.visible);
     int pad= (int)tk.glucodata.GlucoseCurve.metrics.density*7;
