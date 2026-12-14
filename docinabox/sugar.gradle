@@ -9,8 +9,9 @@
 // - Sugar is the phone variant with Libre 2 (independent), Libre 3 and Dexcom G7 and without
 //   Google services: mobileLibre3SiDexNogoogle, debug and release;
 // - app ID gh.com.docinabox.sugar (also for the native data folder), name "DocInABox Sugar";
-// - compiles out maker and third-party cloud uploads: Dexcom Clarity (-DCLARITY=OFF), LibreView and
-//   internet mirroring relays (-DDOCINABOX=1, see docinabox/README.md);
+// - leaves out maker and third-party clouds: Dexcom Clarity (-DCLARITY=OFF and its Java screens),
+//   the LibreView client and internet mirroring (CMake -DDOCINABOX=ON with stand-ins in docinabox/cpp,
+//   and the Java classes below);
 // - leaves out Juggluco's ChatGPT chat (OpenAI, chatgpt.com): its native client jgchat (CMake
 //   -DDOCINABOX=ON) and its Java screen, replaced by an empty JugglucoChat in docinabox/app-java;
 // - leaves out the Sibionics GS3 cloud login (GS3ID, GetGS3ID: email and password to cgm.sibionics.io);
@@ -85,7 +86,8 @@ if (docinabox) {
         }
         buildTypes {
             [debug, release].each { bt ->
-                // DOCINABOX=ON: CMakeLists.txt leaves out the ChatGPT chat's native client (jgchat).
+                // DOCINABOX=ON: CMakeLists.txt leaves out the ChatGPT chat's native client (jgchat), the
+                // LibreView client (net/libreview) and internet mirroring (net/ICE, libjuice).
                 bt.externalNativeBuild.cmake.arguments += ['-DCLARITY=OFF', '-DLIBRE2_EU_INDEPENDENT=ON', '-DDOCINABOX=ON']
                 bt.externalNativeBuild.cmake.cppFlags += ['-DDOCINABOX=1']
                 bt.externalNativeBuild.cmake.cFlags += ['-DDOCINABOX=1']
@@ -95,17 +97,30 @@ if (docinabox) {
         }
     }
 
-    // Juggluco classes that talk to third-party or maker clouds, not compiled into Sugar. Each has a
-    // stand-in of the same name in docinabox/app-java, so Juggluco's callers still compile:
+    // Juggluco classes that talk to third-party or maker clouds, not compiled into Sugar. Where
+    // Juggluco's own code calls one, a stand-in of the same name in docinabox/app-java keeps it compiling:
     // - JugglucoChat: the ChatGPT chat signs in to OpenAI and sends glucose, food and activity data to
     //   chatgpt.com. Its native client is left out by CMake (DOCINABOX=ON above), and
     //   docinabox/AndroidManifest.xml removes its file provider; the stand-in does nothing.
     // - GS3ID, GetGS3ID: "Retrieve from server" sends the patient's Sibionics email and password to
     //   cgm.sibionics.io to look up the GS3 account ID. The GetGS3ID stand-in only lets the patient
     //   type that ID (Juggluco's "Manually"); the GS3ID stand-in has no network code.
+    // - Libreview, LibreReceiverApi, LibreReceiverPss: the LibreView client, which signs in to Abbott
+    //   and uploads readings (fsll*.freestyleserver.com, libreapi-c-nl.libreview.io). Its native side is
+    //   left out by CMake (DOCINABOX=ON above; stand-ins in docinabox/cpp/no-libreview.cpp). The
+    //   Libreview stand-in only keeps Settings compiling (its row is hidden).
+    // - Clarity, ClarityLogin, ClarityAmounts: Dexcom Clarity's screens and sign-in page (dexcom.com,
+    //   dexcom.eu). The native uploader is not built (-DCLARITY=OFF); the Clarity stand-in only keeps
+    //   Settings compiling (its row is hidden).
     def cloudClasses = ['src/mobile/java/tk/glucodata/JugglucoChat.java',
                         'src/mobile/java/tk/glucodata/GS3ID.java',
-                        'src/mobileSi/java/tk/glucodata/GetGS3ID.java'].collect { file(it) }
+                        'src/mobileSi/java/tk/glucodata/GetGS3ID.java',
+                        'src/mobile/java/tk/glucodata/Libreview.java',
+                        'src/mobile/java/tk/glucodata/LibreReceiverApi.java',
+                        'src/mobile/java/tk/glucodata/LibreReceiverPss.java',
+                        'src/mobile/java/tk/glucodata/Clarity.java',
+                        'src/mobile/java/tk/glucodata/ClarityLogin.java',
+                        'src/mobile/java/tk/glucodata/ClarityAmounts.java'].collect { file(it) }
     cloudClasses.each { if (!it.isFile()) throw new GradleException("DocInABox Sugar: ${it} moved; update sugar.gradle") }
     tasks.withType(JavaCompile).configureEach { task ->
         if (task.name.contains('MobileLibre3SiDexNogoogle')) task.exclude { it.file in cloudClasses }

@@ -4,7 +4,12 @@
 # - Juggluco's ChatGPT chat, which signs in to OpenAI and sends glucose, food and activity data to
 #   chatgpt.com: OpenAI hosts, the chat's JNI functions and screen classes, its file provider;
 # - the Sibionics GS3 cloud login, which sends the patient's Sibionics email and password to
-#   cgm.sibionics.io: Sibionics / Sisensing hosts, its request header and login path.
+#   cgm.sibionics.io: Sibionics / Sisensing hosts, its request header and login path;
+# - the LibreView client (Abbott): its config and receiver API hosts, its Java classes;
+# - Dexcom Clarity's sign-in and uploader: Dexcom's identity and URL-list hosts, its screens;
+# - internet mirroring: the STUN server and the TURN relay and token hosts Juggluco names.
+# Help text that links to libreview.com, www.dexcom.com, www.twilio.com or www.expressturn.com stays
+# (opened in the browser); the patterns name only the hosts the removed code connects to.
 # Looks in
 # - every file of the APK as raw bytes (dex, native libraries; ASCII and UTF-8 strings),
 # - the resource string pool, read with aapt2 (resources.arsc may hold UTF-16 strings),
@@ -19,7 +24,11 @@ set -euo pipefail
 chat='chatgpt\.com|openai\.com|Java_tk_glucodata_JugglucoChat_|tk/glucodata/JugglucoChat\$'
 # Hosts, not Android package names: com.sisensing.gs3 and the like stay (Juggluco reads their broadcasts).
 sibionics='(sibionics|sisensing)\.(io|com|cn|net)|Sib-Agent|/center/app/user/login'
-patterns="$chat|$sibionics"
+# Stand-ins of the same name stay (Libreview, Clarity: no network code); these classes must be gone.
+libreview='freestyleserver\.com|libreview\.io|tk/glucodata/LibreReceiver(Api|Pss)[;$]'
+clarity='(global|gcs2)\.dexcom\.com|tk/glucodata/Clarity(Login|Amounts)[;$]'
+mirroring='stun\.l\.google\.com|relay1\.expressturn\.com|api\.twilio\.com'
+patterns="$chat|$sibionics|$libreview|$clarity|$mirroring"
 
 aapt2=$( (ls -d "${ANDROID_HOME:-/nonexistent}"/build-tools/* 2>/dev/null || true) | sort -V | tail -1)/aapt2
 [ -x "$aapt2" ] || { echo "aapt2 not found: set ANDROID_HOME to an SDK with build-tools" >&2; exit 2; }
@@ -64,6 +73,6 @@ for apk in "$@"; do
         echo "ChatGPT chat's file provider is in the manifest of $apk"; bad=1
     fi
 
-    if [ $bad -eq 0 ]; then echo "No ChatGPT chat or Sibionics cloud in $apk"; else failed=1; fi
+    if [ $bad -eq 0 ]; then echo "No removed cloud (ChatGPT, Sibionics login, LibreView, Clarity, internet mirroring) in $apk"; else failed=1; fi
 done
 exit $failed

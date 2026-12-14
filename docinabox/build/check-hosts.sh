@@ -78,17 +78,23 @@ trap 'rm -rf "$tmp"' EXIT
 python3 -I "$here/native-sources.py" "$root" "$tmp/native" "${ccs[@]}" > "$tmp/native.list"
 
 # The list must show the build's own exclusions: the Java classes sugar.gradle leaves out are not in
-# it, their stand-ins are; CMake's `if(NOT DOCINABOX)` left the ChatGPT client (jgchat) out. If this
-# fails, the list is not the Sugar build's, and nothing it says can be trusted.
+# it, the stand-ins in docinabox/app-java are; CMake's DOCINABOX switch left the ChatGPT client
+# (jgchat), the LibreView client (net/libreview) and internet mirroring (net/ICE, libjuice) out.
+# If this fails, the list is not the Sugar build's, and nothing it says can be trusted.
 excluded=$(sed -n "/def cloudClasses/,/collect/p" docinabox/sugar.gradle | grep -o "'src/[^']*\.java'" | tr -d "'" | sed 's#^#Common/#' || true)
 [ -n "$excluded" ] || { echo "check-hosts: cannot read cloudClasses in docinabox/sugar.gradle" >&2; exit 2; }
 for f in $excluded; do
   if grep -qxF "$f" "$SOURCES"; then echo "check-hosts: $f is in the source list, but sugar.gradle excludes it" >&2; exit 2; fi
-  standin="docinabox/app-java/${f#Common/src/*/java/}"
-  grep -qxF "$standin" "$SOURCES" || { echo "check-hosts: stand-in $standin is not in the source list" >&2; exit 2; }
 done
+# Every stand-in in docinabox/app-java is compiled into Sugar.
+while read -r standin; do
+  grep -qxF "$standin" "$SOURCES" || { echo "check-hosts: stand-in $standin is not in the source list" >&2; exit 2; }
+done < <(find docinabox/app-java -name '*.java' | LC_ALL=C sort)
 grep -q '^docinabox/res/values/' "$SOURCES" || { echo "check-hosts: docinabox/res is not in the source list" >&2; exit 2; }
 if grep -q '/jgchat/' "$tmp/native.list"; then echo "check-hosts: jgchat (ChatGPT) is in the native build" >&2; exit 2; fi
+if grep -q '/net/libreview/' "$tmp/native.list"; then echo "check-hosts: net/libreview (LibreView) is in the native build" >&2; exit 2; fi
+if grep -qE '/net/ICE/(ICE|ICE_data|ContextHTTPS)\.cpp$|/libjuice/src/' "$tmp/native.list"; then
+  echo "check-hosts: internet mirroring (net/ICE, libjuice) is in the native build" >&2; exit 2; fi
 
 { cat "$SOURCES" "$tmp/native/.cmake-files"; printf '%s\n' "${BUILD_FILES[@]}"; } | LC_ALL=C sort -u \
   | perl "$here/extract-hosts.pl" > "$tmp/hits"

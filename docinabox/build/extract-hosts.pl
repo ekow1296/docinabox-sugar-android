@@ -152,9 +152,11 @@ for my $path (@files) {
     }
 
     # String literals joined with + (to each other, to constants or to variables), possibly over
-    # several lines: scan the joined value. A constant is filled in; anything else is a placeholder.
+    # several lines, and adjacent C/C++ literals ("https://api." "example.com", also after the
+    # preprocessor expanded a macro into one): scan the joined value. A constant is filled in;
+    # anything else is a placeholder.
     my $ident = qr/[A-Za-z_][\w.]*(?:\(\))?/;
-    while ($text =~ m{($LIT(?:\s*\+\s*(?:$LIT|$ident))+)}g) {
+    while ($text =~ m{($LIT(?:\s*\+\s*(?:$LIT|$ident)|\s*$LIT)+)}g) {
         my ($chain, $start) = ($1, $-[1]);
         my $joined = '';
         while ($chain =~ m{($LIT)|($ident)}g) {
