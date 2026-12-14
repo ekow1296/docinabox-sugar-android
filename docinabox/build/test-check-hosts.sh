@@ -41,19 +41,19 @@ expect 1 "a baseline line whose host is gone fails" CHECK_HOSTS_BASELINE="$tmp/s
 expect_output "old-cloud.example.org" "  ... and names the stale host"
 
 # 3. A host missing from the baseline fails: one from Java, one from C++.
-grep -v '^fsll\.freestyleserver\.com	' "$here/hosts-baseline.txt" > "$tmp/missing.txt"
+grep -v '^apps\.garmin\.com	' "$here/hosts-baseline.txt" > "$tmp/missing.txt"
 expect 1 "a Java host not in the baseline fails" CHECK_HOSTS_BASELINE="$tmp/missing.txt"
-expect_output "fsll.freestyleserver.com  Common/src/mobile/java/tk/glucodata/Libreview.java" "  ... and names the host and file"
-grep -v '^stun\.l\.google\.com	' "$here/hosts-baseline.txt" > "$tmp/missing-native.txt"
+expect_output "apps.garmin.com  Common/src/mobile/java/tk/glucodata/GarminStatus.java" "  ... and names the host and file"
+grep -v '^mess\.in	' "$here/hosts-baseline.txt" > "$tmp/missing-native.txt"
 expect 1 "a C++ host not in the baseline fails" CHECK_HOSTS_BASELINE="$tmp/missing-native.txt"
-expect_output "stun.l.google.com  Common/src/main/cpp/net/ICE/ICE.cpp" "  ... and names the host and file"
+expect_output "mess.in  Common/src/main/cpp/libre2.cpp" "  ... and names the host and file"
 
 # 4. Baseline lines need a known kind and a reason, once each.
-sed 's/^\(dexcom\.eu\)\t.*/\1\tnet\t/' "$here/hosts-baseline.txt" > "$tmp/noreason.txt"
+sed 's/^\(github\.com\)\t.*/\1\tnet\t/' "$here/hosts-baseline.txt" > "$tmp/noreason.txt"
 expect 1 "a baseline line without a reason fails" CHECK_HOSTS_BASELINE="$tmp/noreason.txt"
-sed 's/^\(dexcom\.eu\)\tnet\t/\1\tdocinabox\t/' "$here/hosts-baseline.txt" > "$tmp/badkind.txt"
+sed 's/^\(github\.com\)\tlink\t/\1\tdocinabox\t/' "$here/hosts-baseline.txt" > "$tmp/badkind.txt"
 expect 1 "a baseline line with an unknown kind fails" CHECK_HOSTS_BASELINE="$tmp/badkind.txt"
-{ cat "$here/hosts-baseline.txt"; grep '^dexcom\.eu	' "$here/hosts-baseline.txt"; } > "$tmp/dup.txt"
+{ cat "$here/hosts-baseline.txt"; grep '^github\.com	' "$here/hosts-baseline.txt"; } > "$tmp/dup.txt"
 expect 1 "a host listed twice fails" CHECK_HOSTS_BASELINE="$tmp/dup.txt"
 
 # 5. A source list that is not the Sugar build's fails (exit 2), never passes.
@@ -73,7 +73,9 @@ expect 2 "no compile_commands.json fails" CHECK_HOSTS_NATIVE="$tmp/nonative"
 # 6. How files are read, on a small fixture tree. The baseline lists exactly the hosts that must be
 # found: the check passing proves nothing else is reported (comments, a class left out of the list,
 # an #ifndef DOCINABOX block, a header that is never included), and dropping each host in turn proves
-# it is found.
+# it is found. Adjacent C literals are joined ("https://api." "x.com", also from a macro); like a
+# + chain, "https://adj-api." also reports the partial host "adj-api", and a suffix literal
+# (".example.org") the domain itself.
 f="$tmp/fixture"
 mkdir -p "$f/gradle/wrapper" "$f/Common/src/mobile/java/tk/glucodata" "$f/Common/src/main/res/values" \
          "$f/docinabox/app-java/tk/glucodata" "$f/docinabox/res/values" "$f/cpp" "$f/cxx/arm64-v8a" "$f/cpp/jgchat"
@@ -103,6 +105,9 @@ static const char *cloud = "https://compiled-out.example.com/upload";
 #endif
 static const char *kept = "https://kept-native.example.com/";
 const char *relay(void) { return RELAY; }
+#define DOMAIN ".example.net"
+static const char *adjacent = "https://adj-api." "adjacent-host.example.com";
+static const char *adjbare = "adj-bare" ".example.org", *macro = "adj-macro" DOMAIN;
 EOF
 printf 'project(x)\nset(U "https://cmake-set.example.org/y")\n' > "$f/cpp/CMakeLists.txt"
 printf '%s\n' "$f/cpp/CMakeLists.txt" > "$f/cxx/arm64-v8a/build_file_index.txt"
@@ -113,7 +118,8 @@ cc_json() {   # cc_json <flags>: compile_commands.json compiling main.c with the
 cc_json "-DDOCINABOX=1"
 run=(CHECK_HOSTS_ROOT="$f" CHECK_HOSTS_SOURCES="$f/list.txt" CHECK_HOSTS_NATIVE="$f/cxx" CHECK_HOSTS_BASELINE="$f/baseline.txt")
 expected="gradle-repo.example.org java-kept.example.com res-host.example.org kept-native.example.com
-macro-host.example.net cmake-set.example.org"
+macro-host.example.net cmake-set.example.org adj-api adj-api.adjacent-host.example.com
+adjacent-host.example.com adj-bare.example.org adj-macro.example.net example.org example.net"
 printf '# fixture\n' > "$f/baseline.txt"
 for h in $expected; do printf '%s\tlink\tfixture\n' "$h" >> "$f/baseline.txt"; done
 expect 0 "fixture: comments, a left-out class, #ifndef DOCINABOX and unused headers are not read" "${run[@]}"
@@ -125,10 +131,13 @@ cc_json ""
 expect 1 "fixture: without -DDOCINABOX=1 the #ifndef DOCINABOX host is found" "${run[@]}"
 expect_output "compiled-out.example.com  cpp/main.c:4" "  ... with its file and line"
 cc_json "-DDOCINABOX=1"
-printf 'void chat(void) {}\n' > "$f/cpp/jgchat/chat.c"
-printf '[{"directory": "%s", "command": "cc -o chat.o -c %s", "file": "%s"}]\n' \
-  "$f/cxx/arm64-v8a" "$f/cpp/jgchat/chat.c" "$f/cpp/jgchat/chat.c" > "$f/cxx/arm64-v8a/compile_commands.json"
-expect 2 "fixture: jgchat (ChatGPT) in the native build fails" "${run[@]}"
+for src in jgchat/chat.c net/libreview/libreview.cpp net/ICE/ICE.cpp libjuice/src/agent.c; do
+  mkdir -p "$(dirname "$f/cpp/$src")"
+  printf 'void removed(void) {}\n' > "$f/cpp/$src"
+  printf '[{"directory": "%s", "command": "cc -o x.o -c %s", "file": "%s"}]\n' \
+    "$f/cxx/arm64-v8a" "$f/cpp/$src" "$f/cpp/$src" > "$f/cxx/arm64-v8a/compile_commands.json"
+  expect 2 "fixture: $src (a removed cloud) in the native build fails" "${run[@]}"
+done
 cc_json "-DDOCINABOX=1 -DBROKEN=("
 printf '#if BROKEN\n#endif\n' >> "$f/cpp/main.c"
 expect 2 "fixture: a compile command that fails to preprocess fails" "${run[@]}"
