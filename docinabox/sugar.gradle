@@ -111,6 +111,35 @@ if (docinabox) {
         if (task.name.contains('MobileLibre3SiDexNogoogle')) task.exclude { it.file in cloudClasses }
     }
 
+    // For docinabox/build/check-hosts.sh: the files the Sugar debug variant is built from, as the
+    // build itself sees them: the Java sources of its compile task (after the exclusions above, and
+    // with generated ones such as BuildConfig), its Kotlin sources, and its resource, asset and
+    // manifest source sets. Native code is read from CMake's compile_commands.json instead.
+    //   ./gradlew :Common:sugarSourceList -Pdocinabox=true -PlibreIndependent=true
+    androidComponents {
+        onVariants(selector().withName("${SUGAR_VARIANT}Debug")) { variant ->
+            def name = variant.name.capitalize()
+            tasks.register('sugarSourceList', SugarSourceList) { t ->
+                def javac = tasks.named("compile${name}JavaWithJavac")
+                t.dependsOn javac
+                t.sources.from(javac.map { it.source })
+                t.sources.from(tasks.named("compile${name}Kotlin").map { it.sources })
+                t.sources.from(variant.sources.res.all, variant.sources.assets.all, variant.sources.manifests.all)
+                // variant.sources.res.all leaves out the variant's own source set, where the
+                // docinabox/res overlay is added above; take every source set of the variant directly.
+                def names = ['main', variant.buildType, variant.flavorName, variant.name] +
+                        variant.productFlavors.collect { it.second }
+                names.each { n ->
+                    def set = android.sourceSets.findByName(n)
+                    if (set != null) t.sources.from(set.res.srcDirs, set.assets.srcDirs)
+                }
+                t.root.set(rootDir.absolutePath)
+                t.output.set(layout.buildDirectory.file('docinabox/sugar-sources.txt'))
+                t.outputs.upToDateWhen { false }
+            }
+        }
+    }
+
     dependencies {
         // QR scanning for pairing (Apache 2.0). Juggluco includes it only in its non-Dexcom variants.
         "${SUGAR_VARIANT}Implementation" 'com.journeyapps:zxing-android-embedded:4.3.0'
@@ -129,5 +158,23 @@ if (docinabox) {
                 if (variant.buildType == 'release') output.outputFileName.set("docinabox-sugar-${base}.apk")
             }
         }
+    }
+}
+
+// Writes the files of a file collection, one per line, relative to the repository root (sorted).
+abstract class SugarSourceList extends DefaultTask {
+    @InputFiles @PathSensitive(PathSensitivity.ABSOLUTE)
+    abstract ConfigurableFileCollection getSources()
+    @Input
+    abstract Property<String> getRoot()
+    @OutputFile
+    abstract RegularFileProperty getOutput()
+
+    @TaskAction
+    void write() {
+        def root = new File(root.get()).toPath()
+        def lines = sources.asFileTree.files.collect { root.relativize(it.toPath()).toString() }.toSorted()
+        if (lines.isEmpty()) throw new GradleException("sugarSourceList: no source files")
+        output.get().asFile.text = lines.join('\n') + '\n'
     }
 }
