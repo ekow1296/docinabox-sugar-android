@@ -254,7 +254,7 @@ static public int upload(String httpurl,byte[] postdata,String secret,boolean pu
         outputPost.flush();
         outputPost.close();
         final int code=urlConnection.getResponseCode();
-        tk.glucodata.docinabox.Sugar.uploadResult(code);   // DocInABox Sugar: 401 = unpaired on the website
+        tk.glucodata.docinabox.Sugar.uploadResult(code, httpurl, urlConnection.getHeaderField("X-Rejected"), postdata);   // DocInABox Sugar: 401 = unpaired on the website; readings from before pairing
         String res=getstring(urlConnection);
         final String resstr="upload ResponseCode="+code+"\n"+res;
         if(code!=200&&code!=201) {

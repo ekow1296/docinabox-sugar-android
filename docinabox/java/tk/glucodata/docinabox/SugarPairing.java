@@ -25,6 +25,9 @@ public final class SugarPairing {
     static final String KEY_NIGHTSCOUT = "nightscout_url";
     /** A Nightscout request was refused because its address is not the paired one (cleared by a sent upload or pairing). */
     static final String KEY_NOT_SENT = "not_sent_wrong_address";
+    /** When this phone was paired (ms), and the running count of readings from before then that were not saved (item 37). */
+    static final String KEY_PAIRED_AT = "paired_at";
+    static final String KEY_BEFORE_PAIRING = "before_pairing";
 
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -71,6 +74,8 @@ public final class SugarPairing {
                 .putBoolean(KEY_UNPAIRED_BY_SERVER, false)
                 .remove(KEY_NOT_SENT)
                 .remove(KEY_LAST_OK)
+                .putLong(KEY_PAIRED_AT, System.currentTimeMillis())
+                .remove(KEY_BEFORE_PAIRING)
                 .apply();
     }
 
@@ -78,7 +83,8 @@ public final class SugarPairing {
     public static void forget(Context c) {
         tk.glucodata.Natives.setNightUploader("", "", false, false);
         prefs(c).edit().putBoolean(KEY_PAIRED, false).remove(KEY_NAME).putBoolean(KEY_UNPAIRED_BY_SERVER, false)
-                .remove(KEY_LAST_OK).remove(KEY_NIGHTSCOUT).remove(KEY_NOT_SENT).apply();
+                .remove(KEY_LAST_OK).remove(KEY_NIGHTSCOUT).remove(KEY_NOT_SENT)
+                .remove(KEY_PAIRED_AT).remove(KEY_BEFORE_PAIRING).apply();
     }
 
     static void recordUploadResult(Context c, int httpCode) {
@@ -95,6 +101,19 @@ public final class SugarPairing {
         }
     }
 
+    /** When this phone was paired, or 0 (not paired, or paired by a version before it was kept). */
+    static long pairedAt(Context c) {
+        SharedPreferences p = prefs(c);
+        return p.getBoolean(KEY_PAIRED, false) ? p.getLong(KEY_PAIRED_AT, 0L) : 0L;
+    }
+
+    static void addBeforePairing(Context c, int n) {
+        if (n <= 0) return;
+        SharedPreferences p = prefs(c);
+        long total = (long) p.getInt(KEY_BEFORE_PAIRING, 0) + n;
+        p.edit().putInt(KEY_BEFORE_PAIRING, (int) Math.min(total, Integer.MAX_VALUE)).apply();
+    }
+
     static void recordNotSent(Context c) {
         SharedPreferences p = prefs(c);
         if (p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_NOT_SENT, false)) p.edit().putBoolean(KEY_NOT_SENT, true).apply();
@@ -105,8 +124,15 @@ public final class SugarPairing {
         SharedPreferences p = prefs(c);
         String s = statusText(p.getBoolean(KEY_PAIRED, false), p.getBoolean(KEY_UNPAIRED_BY_SERVER, false),
                 p.getString(KEY_NAME, null), p.getLong(KEY_LAST_OK, 0L));
-        return withNotSent(s, p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false)
+        boolean paired = p.getBoolean(KEY_PAIRED, false);
+        s = withBeforePairing(s, paired ? p.getInt(KEY_BEFORE_PAIRING, 0) : 0);
+        return withNotSent(s, paired && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false)
                 && p.getBoolean(KEY_NOT_SENT, false));
+    }
+
+    /** Adds the line for readings from before pairing (not a fault), when there were any. */
+    static String withBeforePairing(String status, int n) {
+        return n > 0 ? status + "\n" + Sugar.beforePairingText(n) : status;
     }
 
     /** Adds the "not being sent" line when a request went nowhere because of its address. */

@@ -152,10 +152,62 @@ public final class Sugar {
 
     private static boolean isBlank(String s) { return s == null || s.trim().isEmpty(); }
 
-    /** Every Nightscout upload's HTTP status; a 401 means this phone was unpaired on the website. */
-    public static void uploadResult(int httpCode) {
+    /**
+     * Every Nightscout upload's answer: a 401 means this phone was unpaired on the website. A stored
+     * answer may count readings the server did not save (header X-Rejected); those dated before this
+     * phone was paired are readings from before the sensor was paired with the patient (item 37).
+     * Juggluco moves past a stored batch, so they are not sent again.
+     */
+    public static void uploadResult(int httpCode, String url, String rejectedHeader, byte[] postdata) {
         if (!ON) return;
         Context context = tk.glucodata.Applic.app;
-        if (context != null) SugarPairing.recordUploadResult(context, httpCode);
+        if (context == null) return;
+        SugarPairing.recordUploadResult(context, httpCode);
+        if (httpCode == 200 || httpCode == 201) {
+            int n = beforePairing(url, rejectedHeader, postdata, SugarPairing.pairedAt(context));
+            if (n > 0) SugarPairing.addBeforePairing(context, n);
+        }
+    }
+
+    /** Patient text for readings from before the sensor was paired (agreed wording), then the count. */
+    public static final String BEFORE_PAIRING =
+            "These readings were from before this sensor was paired with you, so they were not saved.";
+
+    static String beforePairingText(int n) {
+        return BEFORE_PAIRING + " (" + (n == 1 ? "1 reading" : n + " readings") + ")";
+    }
+
+    /**
+     * How many of the [rejectedHeader] readings the server did not save are from before pairing: at
+     * most the glucose entries in [postdata] dated at or before [pairedAtMillis]. The Nightscout answer
+     * gives only a total, so this never counts more than were sent from before pairing, nor more than
+     * were refused. 0 for any other request, or when the pairing time is not known.
+     */
+    static int beforePairing(String url, String rejectedHeader, byte[] postdata, long pairedAtMillis) {
+        if (pairedAtMillis <= 0 || url == null || postdata == null || rejectedHeader == null) return 0;
+        String path = url;
+        int q = path.indexOf('?');
+        if (q >= 0) path = path.substring(0, q);
+        if (!path.endsWith("/api/v1/entries")) return 0;
+        int rejected;
+        try {
+            rejected = Integer.parseInt(rejectedHeader.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+        if (rejected <= 0) return 0;
+        int before = 0;
+        try {
+            org.json.JSONArray entries = new org.json.JSONArray(new String(postdata, java.nio.charset.StandardCharsets.UTF_8));
+            for (int i = 0; i < entries.length(); i++) {
+                org.json.JSONObject e = entries.optJSONObject(i);
+                if (e == null) continue;
+                long date = e.optLong("date", 0L);
+                if (date > 0 && date <= pairedAtMillis) before++;
+            }
+        } catch (org.json.JSONException e) {
+            return 0;
+        }
+        return Math.min(rejected, before);
     }
 }
