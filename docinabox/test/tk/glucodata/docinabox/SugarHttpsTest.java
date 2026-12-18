@@ -126,6 +126,10 @@ public class SugarHttpsTest {
                 read("Common/src/mobile/java/tk/glucodata/Nightscout.java").contains("tk.glucodata.docinabox.Sugar.hide(UploadWeb);"));
         assertTrue("the web server answers this phone only",
                 read("Common/src/mobile/java/tk/glucodata/Nightscout.java").contains("tk.glucodata.docinabox.Sugar.webServerLocalOnly(local);"));
+        assertTrue("the https server is off and its controls hidden",
+                read("Common/src/mobile/java/tk/glucodata/Nightscout.java").contains(
+                        "tk.glucodata.docinabox.Sugar.httpsServerOff(sslbox, privkey, chain, labport, portview);"));
+        assertTrue("and off at start", read("docinabox/java/tk/glucodata/docinabox/Sugar.java").contains("        httpsServerOff();"));
     }
 
     @Test

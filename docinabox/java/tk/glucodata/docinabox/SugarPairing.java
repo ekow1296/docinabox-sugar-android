@@ -25,6 +25,8 @@ public final class SugarPairing {
     static final String KEY_NIGHTSCOUT = "nightscout_url";
     /** A Nightscout request was refused because its address is not the paired one (cleared by a sent upload or pairing). */
     static final String KEY_NOT_SENT = "not_sent_wrong_address";
+    /** How many mirrors Sugar switched off because they need a password and the home network (a count, no addresses). */
+    static final String KEY_MIRRORS_OFF = "mirrors_switched_off";
 
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -95,6 +97,18 @@ public final class SugarPairing {
         }
     }
 
+    static void recordMirrorsOff(Context c, int switchedNow, int stillOffAndFailing) {
+        SharedPreferences p = prefs(c);
+        int n = SugarMirror.switchedOffCount(p.getInt(KEY_MIRRORS_OFF, 0), switchedNow, stillOffAndFailing);
+        if (n != p.getInt(KEY_MIRRORS_OFF, 0)) p.edit().putInt(KEY_MIRRORS_OFF, n).apply();
+    }
+
+    static void mirrorTurnedOn(Context c) {
+        SharedPreferences p = prefs(c);
+        int n = p.getInt(KEY_MIRRORS_OFF, 0);
+        if (n > 0) p.edit().putInt(KEY_MIRRORS_OFF, n - 1).apply();
+    }
+
     static void recordNotSent(Context c) {
         SharedPreferences p = prefs(c);
         if (p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_NOT_SENT, false)) p.edit().putBoolean(KEY_NOT_SENT, true).apply();
@@ -105,8 +119,14 @@ public final class SugarPairing {
         SharedPreferences p = prefs(c);
         String s = statusText(p.getBoolean(KEY_PAIRED, false), p.getBoolean(KEY_UNPAIRED_BY_SERVER, false),
                 p.getString(KEY_NAME, null), p.getLong(KEY_LAST_OK, 0L));
-        return withNotSent(s, p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false)
+        s = withNotSent(s, p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false)
                 && p.getBoolean(KEY_NOT_SENT, false));
+        return withMirrorsOff(s, p.getInt(KEY_MIRRORS_OFF, 0));
+    }
+
+    /** Adds the line about mirrors Sugar switched off, whether paired or not. */
+    static String withMirrorsOff(String status, int n) {
+        return n > 0 ? status + "\n" + SugarMirror.SWITCHED_OFF : status;
     }
 
     /** Adds the "not being sent" line when a request went nowhere because of its address. */
