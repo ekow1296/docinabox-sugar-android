@@ -60,7 +60,7 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
     z.writestr("classes2.dex", dex("dex-bare.example.org", 'say "quoted.example.net" here', "8.8.8.8", "1.2.3", "999.1.1.1"))
     z.writestr("lib/arm64-v8a/libjuggluco.so", elf(b"\x90" + b"code.example.com\0" + NOISE,
                                                    cstrings("wss://so-arm64.example.com:443/socket", "x.io")))
-    z.writestr("lib/armeabi-v7a/libjuggluco.so", elf(b"\xe5" + NOISE, cstrings("http://so-armv7.example.com", "\x01\x02" + "1.1.1.1:53")))
+    z.writestr("lib/armeabi-v7a/libjuggluco.so", elf(b"\xe5" + NOISE, cstrings("http://so-armv7.example.com", "<p>\n<a href=\"https://multi-line.example.com\">x</a>\nlast line\n", "\x01\x02" + "1.1.1.1:53")))
     z.writestr("assets/notes.txt", "https://asset-not-scanned.example.com")
     z.writestr("AndroidManifest.xml", NOISE + b"manifest")
 with zipfile.ZipFile(sys.argv[1].replace("app.apk", "nodex.apk"), "w") as z:
@@ -71,7 +71,7 @@ with zipfile.ZipFile(sys.argv[1].replace("app.apk", "baddex.apk"), "w") as z:
     z.writestr("classes.dex", NOISE + b"https://dex-url.example.com")
 EOF
 
-found="dex-url.example.com dex-bare.example.org quoted.example.net so-arm64.example.com so-armv7.example.com t.co 8.8.8.8 x.io 1.1.1.1"
+found="dex-url.example.com dex-bare.example.org quoted.example.net so-arm64.example.com so-armv7.example.com t.co 8.8.8.8 x.io 1.1.1.1 multi-line.example.com"
 { echo "# fixture"
   for h in $found; do printf '%s\tlink+apk\tfixture\n' "$h"; done
   printf 'source-only.example.com\tlink\tIn the sources only (a comment in a string, or R8 removed it)\n'

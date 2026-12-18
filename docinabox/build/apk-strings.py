@@ -8,7 +8,7 @@
 # length, so a short host ("t.co") is read and binary noise is not.
 # A native library (ELF): the C strings in its data sections (PROGBITS, not executable: .rodata,
 # .data, .data.rel.ro, ...). A C string ends with a 0 byte, so each string is the run of printable
-# bytes before a 0 (4 bytes or more). Machine code is not read, which is where most noise was.
+# bytes (line breaks included) before a 0 (4 bytes or more). Machine code is not read, which is where most noise was.
 # A file that is not ELF is read whole the same way.
 #
 # Control characters in a string (line breaks, tabs) become spaces, so each string stays on one line.
@@ -84,7 +84,7 @@ def elf_data_sections(data):
     return found
 
 
-PRINTABLE_RUN_AT_END = re.compile(rb"[\t\x20-\x7e\x80-\xff]+$")
+PRINTABLE_RUN_AT_END = re.compile(rb"[\t\n\r\x20-\x7e\x80-\xff]+$")   # line breaks too: a string may be many lines
 
 
 def c_strings(data):
