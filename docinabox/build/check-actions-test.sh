@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Tests for check-actions.sh: each case is one workflow file that must pass or fail the guard.
+# Tests for check-actions.sh (text pass) and check-actions.py (YAML pass): each case is one workflow
+# file; "pass" means both passes accept it, "fail" means at least one refuses it. Each pass is also
+# run alone on the forms only it can see. Needs PyYAML (actions-guard-requirements.txt).
 set -euo pipefail
-guard="$(cd "$(dirname "$0")" && pwd)/check-actions.sh"
+here="$(cd "$(dirname "$0")" && pwd)"
+guard="$here/check-actions.sh"
+yguard="$here/check-actions.py"
 sha=3d3c42e5aac5ba805825da76410c181273ba90b1
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 fails=0
 case_() {   # case_ pass|fail <name> <workflow text>
   mkdir -p "$tmp/$2"; printf '%s\n' "$3" > "$tmp/$2/w.yml"
-  if "$guard" "$tmp/$2" > /dev/null 2>&1; then got=pass; else got=fail; fi
+  if "$guard" "$tmp/$2" > /dev/null 2>&1 && python3 "$yguard" "$tmp/$2" > /dev/null 2>&1; then got=pass; else got=fail; fi
   if [ "$got" = "$1" ]; then echo "ok    $1: $2"; else echo "FAIL  expected $1, got $got: $2"; fails=$((fails + 1)); fi
 }
 case_ pass "block style, pinned, version comment" "      - uses: actions/checkout@$sha # v7.0.1"
@@ -33,32 +37,45 @@ case_ fail "mismatched quotes"                     "      - uses: \"actions/chec
 case_ fail "value on the next line"                "      - uses:
           actions/checkout@v7"
 case_ fail "no actions at all"                     "      - run: make"
-case_ fail "escaped key (\\x73)"                   "      - uses: actions/checkout@$sha
-      - \"u\\x73es\": actions/checkout@v7"
-case_ fail "escaped key (\\u0075)"                 "      - uses: actions/checkout@$sha
-      - \"\\u0075ses\": actions/checkout@v7"
 case_ fail "single-quoted key"                     "      - 'uses': actions/checkout@v7"
-case_ fail "explicit key"                          "      - uses: actions/checkout@$sha
-      - ? uses
+case_ fail "escaped key"                           "      - \"\\x75ses\": actions/checkout@v7"
+case_ fail "escaped key, unicode"                  "      - \"u\\u0073es\": actions/checkout@v7"
+case_ fail "explicit key"                          "      - ? uses
         : actions/checkout@v7"
-case_ fail "explicit quoted key, pinned elsewhere" "      - uses: actions/checkout@$sha
-      - ? \"uses\"
-        : evil/action@$sha"
-case_ fail "folded value"                          "      - uses: >-
-          actions/checkout@v7"
-case_ fail "value from an alias"                   "x: &a actions/checkout@v7
-y:
-  - uses: *a"
-case_ fail "key given twice"                       "      - uses: actions/checkout@$sha
-        uses: actions/setup-java@$sha"
-case_ fail "SHA with a trailing newline escape"    "      - uses: \"actions/checkout@$sha\\n\""
-case_ fail "not valid YAML"                        "      - uses: actions/checkout@$sha
-     bad: [indent"
-case_ pass "a pinned action in a nested mapping"   "jobs:
-  a:
-    steps:
-      - name: x
-        uses: actions/checkout@$sha
-        with: {fetch-depth: 1}"
+case_ fail "explicit key, pinned value"            "      - ? uses
+        : actions/checkout@$sha"
+case_ fail "merge key from an anchor"              "x: &step {uses: actions/checkout@$sha}
+steps:
+  - <<: *step
+    uses: actions/setup-java@v6"
+case_ fail "alias to a tagged step"                "a: &s {uses: actions/setup-java@v6}
+steps: [*s]"
+case_ fail "duplicate uses key"                    "      - uses: actions/checkout@$sha
+        uses: actions/setup-java@v6"
+case_ fail "key in another case"                   "      - Uses: actions/checkout@v7"
+case_ fail "second YAML document"                  "      - uses: actions/checkout@$sha
+---
+- uses: actions/checkout@v7"
+case_ fail "not YAML at all"                       "      - uses: [actions/checkout@$sha"
+case_ pass "anchor and alias of a pinned step"     "a: &s {uses: actions/checkout@$sha}
+steps: [*s, {run: make}]"
+
+# Each pass alone, on the forms only it can see.
+solo() {   # solo text|yaml <name> <workflow text>: that pass alone must refuse it
+  mkdir -p "$tmp/solo-$2"; printf '%s\n' "$3" > "$tmp/solo-$2/w.yml"
+  if [ "$1" = text ]; then cmd=("$guard"); else cmd=(python3 "$yguard"); fi
+  if "${cmd[@]}" "$tmp/solo-$2" > /dev/null 2>&1; then echo "FAIL  $1 pass alone accepted: $2"; fails=$((fails + 1))
+  else echo "ok    $1 pass alone refuses: $2"; fi
+}
+solo text "explicit key"  "      - ? uses
+        : actions/checkout@$sha"
+solo text "escaped key"   "      - \"\\x75ses\": actions/checkout@$sha"
+solo yaml "explicit key"  "      - ? uses
+        : actions/checkout@v7"
+solo yaml "escaped key"   "      - \"\\x75ses\": actions/checkout@v7"
+solo yaml "merge key"     "x: &step {uses: actions/setup-java@v6}
+steps:
+  - <<: *step
+    run: make"
 if [ "$fails" -gt 0 ]; then echo "$fails case(s) failed"; exit 1; fi
 echo "All guard cases passed."

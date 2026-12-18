@@ -45,5 +45,43 @@ case_ fail "the published checksum cannot be fetched" "$good" "distributionUrl=h
 distributionSha256Sum=$good"
 case_ fail "the published checksum is not a SHA-256" "<html>not found</html>" "distributionUrl=$url
 distributionSha256Sum=$good"
+case_ pass "the real wrapper settings and comments" "$good" "#Wed Mar 18 22:30:43 CET 2026
+! another comment
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=$url
+
+networkTimeout=10000
+retries=0
+retryBackOffMs=500
+validateDistributionUrl=true
+distributionSha256Sum=$good
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists"
+case_ fail "a second URL as 'key value'"            "$good" "distributionUrl=$url
+distributionSha256Sum=$good
+distributionUrl https\://example.com/gradle-9.3.1-bin.zip"
+case_ fail "a second URL as 'key: value'"           "$good" "distributionUrl=$url
+distributionSha256Sum=$good
+distributionUrl: https\://example.com/gradle-9.3.1-bin.zip"
+case_ fail "the only URL as 'key value'"            "$good" "distributionUrl https\://example.com/gradle-9.3.1-bin.zip
+distributionSha256Sum=$good"
+case_ fail "spaces around ="                        "$good" "distributionUrl = $url
+distributionSha256Sum=$good"
+case_ fail "indented key"                           "$good" "  distributionUrl=$url
+distributionSha256Sum=$good"
+case_ fail "line continuation"                      "$good" "distributionUrl=$url
+distributionSha256Sum=$good
+zipStorePath=wrapper/dists\\
+distributionUrl=https\://example.com/gradle-9.3.1-bin.zip"
+case_ fail "a unicode escape in a key"              "$good" "distributionUrl=$url
+distributionSha256Sum=$good
+distribution\\u0055rl=https\://example.com/gradle-9.3.1-bin.zip"
+case_ fail "a lone carriage return hides a line"    "$good" "#comment"$'\r'"distributionUrl=https\://example.com/gradle-9.3.1-bin.zip
+distributionUrl=$url
+distributionSha256Sum=$good"
+case_ fail "a key not on the allow-list"            "$good" "distributionUrl=$url
+distributionSha256Sum=$good
+distributionUrlx=https\://example.com/gradle-9.3.1-bin.zip"
 if [ "$fails" -gt 0 ]; then echo "$fails case(s) failed"; exit 1; fi
 echo "All Gradle distribution cases passed."

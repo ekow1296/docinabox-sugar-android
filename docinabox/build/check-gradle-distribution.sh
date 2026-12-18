@@ -14,12 +14,30 @@ props="${1:-gradle/wrapper/gradle-wrapper.properties}"
 fail() { echo "::error::$props: $*"; exit 1; }
 [ -f "$props" ] || fail "not found"
 
-urls=$(grep -c '^distributionUrl=' "$props" || true)
-sums=$(grep -c '^distributionSha256Sum=' "$props" || true)
-[ "$urls" = 1 ] || fail "needs exactly one distributionUrl (found $urls)"
-[ "$sums" = 1 ] || fail "needs exactly one distributionSha256Sum (found $sums): the wrapper would run any download"
-url=$(sed -n 's/^distributionUrl=//p' "$props" | tr -d '\r' | sed 's/\\:/:/g')
-sum=$(sed -n 's/^distributionSha256Sum=//p' "$props" | tr -d '\r')
+# Read the file strictly, so Java's properties rules cannot make it say something else: every line
+# is blank, a comment (# or ! first), or plain key=value with a key on the allow-list below, once, no
+# spaces, and no backslash except "\:" (so no line continuations and no \u escapes). A carriage return
+# is allowed only at the end of a line (Java also ends a line at a lone one).
+allowed=" distributionBase distributionPath distributionSha256Sum distributionUrl networkTimeout retries retryBackOffMs validateDistributionUrl zipStoreBase zipStorePath "
+url="" sum="" seen=" " n=0
+while IFS= read -r line || [ -n "$line" ]; do
+  n=$((n + 1))
+  line="${line%$'\r'}"
+  [[ "$line" == *$'\r'* ]] && fail "line $n: a carriage return inside a line"
+  [[ "$line" =~ ^[[:space:]]*$ ]] && continue
+  [[ "$line" =~ ^[[:space:]]*[#!] ]] && continue
+  [[ "$line" =~ ^([A-Za-z0-9]+)=(([^\\[:space:]]|\\:)*)$ ]] || fail "line $n: not a plain key=value line"
+  key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
+  [[ "$allowed" == *" $key "* ]] || fail "line $n: $key is not an expected wrapper setting"
+  [[ "$seen" == *" $key "* ]] && fail "line $n: $key is set twice"
+  seen="$seen$key "
+  case "$key" in
+    distributionUrl) url="${value//\\:/:}" ;;
+    distributionSha256Sum) sum="$value" ;;
+  esac
+done < "$props"
+[ -n "$url" ] || fail "needs a distributionUrl"
+[ -n "$sum" ] || fail "needs a distributionSha256Sum: the wrapper would run any download"
 [[ "$url" =~ ^https://services\.gradle\.org/distributions/gradle-[0-9]+(\.[0-9]+)+(-rc-[0-9]+)?-(bin|all)\.zip$ ]] \
   || fail "distributionUrl is not an official Gradle release: $url"
 [[ "$sum" =~ ^[0-9a-f]{64}$ ]] || fail "distributionSha256Sum is not 64 lowercase hex characters"
