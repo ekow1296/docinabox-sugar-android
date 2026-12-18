@@ -4,10 +4,11 @@
 # check-hosts.sh reads the sources the Sugar build compiles. This reads what ships: the strings in
 # every dex file and every native library (lib/<abi>/*.so, prebuilt or built) of the APK, so Gradle
 # dependencies (AndroidX, ZXing, ...) and prebuilt libraries are covered too, for every ABI packaged.
-# Each string of 8 or more printable characters (`strings -a -n 8`) is scanned as one quoted literal by
-# extract-hosts.pl, the same rules as the source check: URL hosts, and bare host names that make up a
-# whole string. Shorter runs are left out: in binary files they are mostly noise ("2.sg", "b.fk"),
-# and a URL is never that short; a bare host name under 8 characters is not seen.
+# apk-strings.py reads each dex file's string table (every string the code holds, of any length) and
+# each library's C strings in its data sections (not machine code, where most binary noise is). Each
+# string is scanned as one quoted literal by extract-hosts.pl, the same rules as the source check: URL
+# hosts, and bare host names that make up a whole string ("t.co" included). A string that is a whole
+# IPv4 address ("8.8.8.8", with or without a port) is a host too.
 #
 # The hosts are compared with the same baseline, docinabox/build/hosts-baseline.txt:
 #   - a host not in the baseline fails;
@@ -22,7 +23,7 @@
 #   docinabox/build/check-apk-hosts.sh <apk> --new-only   only fail on new hosts (CI, release APK)
 #   docinabox/build/check-apk-hosts.sh <apk> --report     list every host with the strings that name it, exit 0
 #
-# Exit 0: passed, 1: a host check failed, 2: an error (no APK, no strings tool, nothing scanned).
+# Exit 0: passed, 1: a host check failed, 2: an error (no APK, no dex file, a file that cannot be read).
 # Environment (for test-check-apk-hosts.sh): CHECK_HOSTS_BASELINE (baseline).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -32,7 +33,7 @@ apk="${1:-}"
 mode="${2:-}"
 case "$mode" in ""|--report|--new-only) ;; *) echo "usage: $0 <apk> [--report|--new-only]" >&2; exit 2 ;; esac
 [ -n "$apk" ] && [ -f "$apk" ] || { echo "usage: $0 <apk> [--report|--new-only]" >&2; exit 2; }
-command -v strings > /dev/null || { echo "check-apk-hosts: needs strings (binutils)" >&2; exit 2; }
+command -v python3 > /dev/null || { echo "check-apk-hosts: needs python3" >&2; exit 2; }
 command -v unzip > /dev/null || { echo "check-apk-hosts: needs unzip" >&2; exit 2; }
 
 tmp=$(mktemp -d)
@@ -50,13 +51,21 @@ dex=$(printf '%s\n' "${files[@]}" | grep -c '\.dex$' || true)
 # the report says where a host is.
 for f in "${files[@]}"; do
   mkdir -p "$(dirname "$tmp/scan/$f")"
-  strings -a -n 8 "$tmp/apk/$f" | sed 's/\\/\\\\/g; s/"/\\"/g; s/^/"/; s/$/"/' > "$tmp/scan/$f"
+  python3 -I "$here/apk-strings.py" "$tmp/apk/$f" > "$tmp/scan/$f" || exit 2
 done
 (cd "$tmp/scan" && printf '%s\n' "${files[@]}" | perl "$here/extract-hosts.pl") > "$tmp/hits"
+# Whole-string IPv4 addresses (extract-hosts.pl finds an address only in a URL).
+for f in "${files[@]}"; do
+  awk -v f="$f" 'match($0, /^"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(:[0-9]+)?"$/) {
+    ip = substr($0, 2, length($0) - 2); sub(/:.*/, "", ip); n = split(ip, o, ".")
+    ok = 1; for (i = 1; i <= n; i++) if (o[i] + 0 > 255) ok = 0
+    if (ok) printf "%s\t%s:%d\n", ip, f, NR }' "$tmp/scan/$f"
+done >> "$tmp/hits"
 hits=$(cat "$tmp/hits")
 found=$(printf '%s\n' "$hits" | cut -f1 | grep . | LC_ALL=C sort -u || true)
-libs=$(printf '%s\n' "${files[@]}" | grep '\.so$' | sed 's#^lib/\([^/]*\)/.*#\1#' | LC_ALL=C sort -u | paste -sd' ' -)
+libs=$(printf '%s\n' "${files[@]}" | { grep '\.so$' || true; } | sed 's#^lib/\([^/]*\)/.*#\1#' | LC_ALL=C sort -u | paste -sd' ' -)
 echo "Scanned $dex dex file(s) and $(printf '%s\n' "${files[@]}" | grep -c '\.so$' || true) native libraries (ABIs: ${libs:-none})."
+[ -n "$libs" ] || echo "No native libraries (lib/<abi>/*.so) in this APK: only its dex files were checked."
 
 # where <host>: up to 3 places it is found, each with the whole string (cut at 160 characters).
 where() {
