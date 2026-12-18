@@ -28,6 +28,8 @@ public final class SugarPairing {
     /** When this phone was paired (ms), and the running count of readings from before then that were not saved (item 37). */
     static final String KEY_PAIRED_AT = "paired_at";
     static final String KEY_BEFORE_PAIRING = "before_pairing";
+    /** How many mirrors Sugar switched off because they need a password and the home network (a count, no addresses). */
+    static final String KEY_MIRRORS_OFF = "mirrors_switched_off";
 
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -114,6 +116,18 @@ public final class SugarPairing {
         p.edit().putInt(KEY_BEFORE_PAIRING, (int) Math.min(total, Integer.MAX_VALUE)).apply();
     }
 
+    static void recordMirrorsOff(Context c, int switchedNow, int stillOffAndFailing) {
+        SharedPreferences p = prefs(c);
+        int n = SugarMirror.switchedOffCount(p.getInt(KEY_MIRRORS_OFF, 0), switchedNow, stillOffAndFailing);
+        if (n != p.getInt(KEY_MIRRORS_OFF, 0)) p.edit().putInt(KEY_MIRRORS_OFF, n).apply();
+    }
+
+    static void mirrorTurnedOn(Context c) {
+        SharedPreferences p = prefs(c);
+        int n = p.getInt(KEY_MIRRORS_OFF, 0);
+        if (n > 0) p.edit().putInt(KEY_MIRRORS_OFF, n - 1).apply();
+    }
+
     static void recordNotSent(Context c) {
         SharedPreferences p = prefs(c);
         if (p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_NOT_SENT, false)) p.edit().putBoolean(KEY_NOT_SENT, true).apply();
@@ -126,8 +140,14 @@ public final class SugarPairing {
                 p.getString(KEY_NAME, null), p.getLong(KEY_LAST_OK, 0L));
         boolean paired = p.getBoolean(KEY_PAIRED, false);
         s = withBeforePairing(s, paired ? p.getInt(KEY_BEFORE_PAIRING, 0) : 0);
-        return withNotSent(s, paired && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false)
+        s = withNotSent(s, paired && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false)
                 && p.getBoolean(KEY_NOT_SENT, false));
+        return withMirrorsOff(s, p.getInt(KEY_MIRRORS_OFF, 0));
+    }
+
+    /** Adds the line about mirrors Sugar switched off, whether paired or not. */
+    static String withMirrorsOff(String status, int n) {
+        return n > 0 ? status + "\n" + SugarMirror.SWITCHED_OFF : status;
     }
 
     /** Adds the line for readings from before pairing (not a fault), when there were any. */

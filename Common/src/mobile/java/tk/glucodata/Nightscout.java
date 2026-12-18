@@ -258,6 +258,7 @@ public static void show(MainActivity context,View parent) {
 				}
 			}
 		});
+	tk.glucodata.docinabox.Sugar.httpsServerOff(sslbox, privkey, chain, labport, portview);   // DocInABox Sugar: no https server on the network
 	boolean GiveAmounts=Natives.getGiveAmounts();
 	var treatments=getcheckbox(context,R.string.treatments,GiveAmounts);
 	int[] nochangeamounts={0};

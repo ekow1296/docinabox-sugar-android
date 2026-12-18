@@ -3,19 +3,18 @@ package tk.glucodata.docinabox;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.HashMap;
-import java.util.Map;
 
 import org.junit.Test;
 
-/** Wi-Fi mirroring in Sugar: home network addresses only, and a password (SUGAR.md, "Mirroring"). */
+/** Wi-Fi mirroring in Sugar: typed home network IP addresses only, and a password (SUGAR.md, "Mirroring"). */
 public class SugarMirrorTest {
 
     private static boolean home(String literal) throws Exception {
@@ -45,56 +44,54 @@ public class SugarMirrorTest {
         return x;
     }
 
-    /** A resolver with fixed answers; any other name is unknown. */
-    private static SugarMirror.Resolver fake(Map<String, String[]> answers) {
-        return name -> {
-            String[] a = answers.get(name);
-            if (a == null) throw new UnknownHostException(name);
-            InetAddress[] out = new InetAddress[a.length];
-            for (int i = 0; i < a.length; i++) out[i] = InetAddress.getByName(a[i]);
-            return out;
-        };
+    @Test
+    public void onlyTypedIpAddressesAreRead() {
+        assertEquals("192.168.1.30", SugarMirror.literal(" 192.168.1.30 ").getHostAddress());
+        assertNotNull(SugarMirror.literal("fe80::1%wlan0"));
+        assertNotNull(SugarMirror.literal("::1"));
+        for (String notLiteral : new String[]{"tablet.home", "localhost", "myserver.example", "999.1.1.1", "1.2.3",
+                "1.2.3.4.5", "192.168.1.30.nip.io", "", null}) {
+            assertNull(notLiteral, SugarMirror.literal(notLiteral));
+        }
     }
 
     @Test
-    public void namesAreResolvedBeforeTheCheck() {
-        Map<String, String[]> dns = new HashMap<>();
-        dns.put("tablet.home", new String[]{"192.168.1.30"});
-        dns.put("myserver.example", new String[]{"203.0.113.7"});
-        dns.put("mixed.example", new String[]{"192.168.1.30", "203.0.113.7"});
-        SugarMirror.Resolver r = fake(dns);
-        assertTrue(SugarMirror.addressesOk(new String[]{"tablet.home", "", null}, 3, r));
-        assertFalse("an internet address", SugarMirror.addressesOk(new String[]{"myserver.example"}, 1, r));
-        assertFalse("any internet address a name gives", SugarMirror.addressesOk(new String[]{"mixed.example"}, 1, r));
-        assertFalse("a name that cannot be checked", SugarMirror.addressesOk(new String[]{"unknown.example"}, 1, r));
-        assertTrue("only the first n names are used", SugarMirror.addressesOk(new String[]{"tablet.home", "myserver.example"}, 1, r));
-        assertTrue("no addresses (found on the network)", SugarMirror.addressesOk(null, 0, r));
+    public void namesAreRefusedEvenOnTheHomeNetwork() {
+        assertTrue(SugarMirror.addressesOk(new String[]{"192.168.1.30", "", null}, 3));
+        assertTrue(SugarMirror.addressesOk(new String[]{"fd12:3456::1"}, 1));
+        assertFalse("a name could later point to the internet", SugarMirror.addressesOk(new String[]{"tablet.home"}, 1));
+        assertFalse("localhost is a name", SugarMirror.addressesOk(new String[]{"localhost"}, 1));
+        assertFalse("an internet address", SugarMirror.addressesOk(new String[]{"203.0.113.7"}, 1));
+        assertTrue("only the first n are used", SugarMirror.addressesOk(new String[]{"192.168.1.30", "203.0.113.7"}, 1));
+        assertTrue("no addresses (found on the network)", SugarMirror.addressesOk(null, 0));
     }
 
     @Test
     public void networkMirrorsNeedAPasswordAndHomeAddresses() {
-        Map<String, String[]> dns = new HashMap<>();
-        dns.put("192.168.1.30", new String[]{"192.168.1.30"});
-        dns.put("203.0.113.7", new String[]{"203.0.113.7"});
-        SugarMirror.Resolver r = fake(dns);
         String[] home = {"192.168.1.30"};
         String[] internet = {"203.0.113.7"};
         for (int transport : new int[]{0, 1}) {   // automatic, TCP
-            assertTrue(SugarMirror.mirrorOk(transport, "secret", home, 1, r));
-            assertFalse("no password", SugarMirror.mirrorOk(transport, null, home, 1, r));
-            assertFalse("empty password", SugarMirror.mirrorOk(transport, "", home, 1, r));
-            assertFalse("internet address", SugarMirror.mirrorOk(transport, "secret", internet, 1, r));
+            assertTrue(SugarMirror.mirrorOk(transport, "secret", home, 1));
+            assertFalse("no password", SugarMirror.mirrorOk(transport, null, home, 1));
+            assertFalse("empty password", SugarMirror.mirrorOk(transport, "", home, 1));
+            assertFalse("internet address", SugarMirror.mirrorOk(transport, "secret", internet, 1));
+            assertFalse("a name", SugarMirror.mirrorOk(transport, "secret", new String[]{"tablet.home"}, 1));
         }
-        assertTrue("Bluetooth is not a network mirror", SugarMirror.mirrorOk(3, null, internet, 1, r));
-        assertTrue("watch messages are not a network mirror", SugarMirror.mirrorOk(2, null, internet, 1, r));
+        assertTrue("Bluetooth is not a network mirror", SugarMirror.mirrorOk(3, null, internet, 1));
+        assertTrue("watch messages are not a network mirror", SugarMirror.mirrorOk(2, null, internet, 1));
     }
 
     @Test
-    public void slowChecksCountAsNo() {
-        assertTrue(SugarMirror.checkInBackground(() -> true));
-        assertFalse(SugarMirror.checkInBackground(() -> false));
-        assertFalse(SugarMirror.checkInBackground(() -> { throw new RuntimeException("x"); }));
-        assertFalse(SugarMirror.checkInBackground(() -> { Thread.sleep(10_000); return true; }));
+    public void mirrorsSwitchedOffAreNotSilent() {
+        assertEquals("A mirror to another device was switched off because it needs a password and your home network. "
+                + "Open Mirroring and set a password to turn it on again.", SugarMirror.SWITCHED_OFF);
+        assertEquals("Paired with Ama.\n" + SugarMirror.SWITCHED_OFF, SugarPairing.withMirrorsOff("Paired with Ama.", 2));
+        assertEquals("Paired with Ama.", SugarPairing.withMirrorsOff("Paired with Ama.", 0));
+        assertEquals("two switched off now", 2, SugarMirror.switchedOffCount(0, 2, 2));
+        assertEquals("kept at the next start", 2, SugarMirror.switchedOffCount(2, 0, 2));
+        assertEquals("one deleted or fixed", 1, SugarMirror.switchedOffCount(2, 0, 1));
+        assertEquals("none left", 0, SugarMirror.switchedOffCount(3, 0, 0));
+        assertEquals("a mirror the patient switched off is not counted", 0, SugarMirror.switchedOffCount(0, 0, 1));
     }
 
     @Test
@@ -111,6 +108,8 @@ public class SugarMirrorTest {
         assertTrue("switching a mirror on asks first", backup.contains(
                 "if(!isChecked&&!tk.glucodata.docinabox.SugarMirror.switchOnAllowed(act,pos)) { buttonView.setChecked(true); return; }"));
         assertTrue("checked at start", read("docinabox/java/tk/glucodata/docinabox/Sugar.java").contains("SugarMirror.enforce();"));
+        assertTrue("the count reaches the pairing screen",
+                read("docinabox/java/tk/glucodata/docinabox/SugarPairing.java").contains("return withMirrorsOff(s, p.getInt(KEY_MIRRORS_OFF, 0));"));
     }
 
     private static File root() {

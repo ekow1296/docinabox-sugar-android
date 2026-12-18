@@ -69,6 +69,7 @@ public final class Sugar {
             // natives not loaded (start-up stopped early): nothing can upload either
         }
         webServerLocalOnly(null);
+        httpsServerOff();
         SugarMirror.enforce();
     }
 
@@ -121,6 +122,26 @@ public final class Sugar {
         boolean ok = nightscoutUploadOk(url, c == null ? null : SugarPairing.nightscoutUrl(c), true, LOCAL_HTTP_ALLOWED);
         if (!ok && c != null) SugarPairing.recordNotSent(c);
         return ok;
+    }
+
+    /**
+     * Juggluco's optional https web server listens on the local network whatever "Local only" says,
+     * and its API secret is optional. In Sugar it is off, and its controls (the switch, port, private
+     * key and certificate chain) are hidden.
+     */
+    public static void httpsServerOff(View... controls) {
+        if (!ON) return;
+        try {
+            if (tk.glucodata.Natives.getuseSSL()) tk.glucodata.Natives.setuseSSL(false);
+        } catch (Throwable ignored) {
+            // natives not loaded: the server is not running either
+        }
+        if (controls != null) {
+            for (View v : controls) {
+                if (v instanceof android.widget.CompoundButton) ((android.widget.CompoundButton) v).setChecked(false);
+            }
+            hide(controls);
+        }
     }
 
     /**
