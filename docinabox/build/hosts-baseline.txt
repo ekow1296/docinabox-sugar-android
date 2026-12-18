@@ -7,13 +7,13 @@
 127.0.0.1	local	Juggluco's on-phone web server (Stats.java, WebPageUpload.java open it in the browser); help text
 192.168.1.69	local+apk	Placeholder text in Juggluco's on-phone web viewer page (Common/src/main/cpp/net/watchserver/viewer.html, built into libg.so); an example address on the patient's own network, never contacted
 ahost.org	local	Placeholder Nightscout address in help text (html.xml)
-android.googlesource.com	link+apk	Text in the NDK's C/C++ runtime linked into libg.so (a link in a message); never contacted
+android.googlesource.com	link+apk	The NDK compiler's version string in libg.so ("clang version ... (https://android.googlesource.com/toolchain/llvm-project ...)"); never contacted
 apkcombo.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 apps.garmin.com	link	Garmin watch app page, opened in the browser (GarminStatus.java); help text
 ascon.iaik.tugraz.at	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 bigdigital.home.blog	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 certbot.eff.org	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
-clazz.name	name+apk	A Java expression in a dependency's message text (dex); not a host
+clazz.name	name+apk	A Java identifier (clazz.name) in a dependency (dex); not a host
 codeberg.org	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 data.rel.ro	name+apk	ELF section name (.data.rel.ro) in libg.so; not a host
 de.wikipedia.org	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
@@ -31,7 +31,9 @@ freenom.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a 
 gadgetbridge.org	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 github.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 glancewatchface.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
+iz.kz	name+apk	Bytes in a dependency's data in dex ("iZ.KZ/Zi-Z-i<") that happen to look like a host; not a host
 jitpack.io	build	Gradle dependency repository (build.gradle); build time only, not in the APK
+kzx.kz	name+apk	Bytes in a dependency's data in dex ("(iK=K.K>KZx.KZ") that happen to look like a host; not a host
 libcore.icu.icu	name+apk	An Android platform class name used by reflection in a dependency (dex); not a host
 libreview	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser ("https://libreview." written as text)
 libreview.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
