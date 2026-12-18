@@ -3,20 +3,26 @@
 # The "net" lines may only shrink: removing a feature removes its line in the same change.
 # A new link, licence, schema, local, build or name line needs a reason a reviewer can check.
 # The DocInABox server is never here: pairing supplies it (debug builds default to localhost).
+# Lines with kind <kind>+apk are found only in the built APK (dependencies, prebuilt or embedded files) by check-apk-hosts.sh.
 127.0.0.1	local	Juggluco's on-phone web server (Stats.java, WebPageUpload.java open it in the browser); help text
+192.168.1.69	local+apk	Placeholder text in Juggluco's on-phone web viewer page (Common/src/main/cpp/net/watchserver/viewer.html, built into libg.so); an example address on the patient's own network, never contacted
 ahost.org	local	Placeholder Nightscout address in help text (html.xml)
+android.googlesource.com	link+apk	Text in the NDK's C/C++ runtime linked into libg.so (a link in a message); never contacted
 apkcombo.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 apps.garmin.com	link	Garmin watch app page, opened in the browser (GarminStatus.java); help text
 ascon.iaik.tugraz.at	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 bigdigital.home.blog	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 certbot.eff.org	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
+clazz.name	name+apk	A Java expression in a dependency's message text (dex); not a host
 codeberg.org	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
+data.rel.ro	name+apk	ELF section name (.data.rel.ro) in libg.so; not a host
 de.wikipedia.org	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 developer.android.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 developer.garmin.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 developer.samsung.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 developers.google.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 devpress.csdn.net	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
+dispatchers.io	name+apk	kotlinx-coroutines text (Dispatchers.IO) in dex; not a host
 docs.waydro.id	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 dontkillmyapp.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 en.wikipedia.org	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
@@ -26,6 +32,7 @@ gadgetbridge.org	link	Juggluco help text (Common/src/mobile/res/values*/html.xml
 github.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 glancewatchface.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 jitpack.io	build	Gradle dependency repository (build.gradle); build time only, not in the APK
+libcore.icu.icu	name+apk	An Android platform class name used by reflection in a dependency (dex); not a host
 libreview	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser ("https://libreview." written as text)
 libreview.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 libreview.ru	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
@@ -37,18 +44,24 @@ minombre.herokuapp.com	local	Placeholder Nightscout address in help text (values
 myname.herokuapp.com	local	Placeholder Nightscout address in help text (html.xml)
 play.google.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 portforward.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
+primary.prof	name+apk	AndroidX ProfileInstaller's baseline profile file name (dex); not a host
 professional.diabetes.org	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 proguard-rules.my	name	ProGuard rules file name (Common/build.gradle); not a host
 schemas.android.com	schema	Android XML namespace in manifests and resources; never fetched
 slingithub.github.io	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 stevessmarthomeguide.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 strato.nl	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
+ta-ttb.tt	name+apk	Bytes in a dependency's data in dex that happen to look like a host; not a host
+ts8.rt9.nr	name+apk	Bytes in a dependency's data in dex that happen to look like a host; not a host
+user.name	name+apk	The Java system property name user.name in a dependency (dex); not a host
+vnd.oasis.opendocument.graphics	name+apk	A MIME type (application/vnd.oasis.opendocument.graphics) in a dependency's table (dex); not a host
 votrenomd	local	Part of a placeholder address, https://votrenomd'hôte:Port, in help text (values-fr/html.xml)
 www.anthropic.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 www.dexcom.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 www.expressturn.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser (TURN relay providers for internet mirroring; the relays themselves are not compiled in)
 www.freenom.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 www.genymotion.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
+www.googleapis.com	schema+apk	OAuth scope names in Google Play services base (com.google.android.gms.common.Scopes, https://www.googleapis.com/auth/...): identifiers, never fetched; Sugar never signs in to Google
 www.gov.uk	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 www.jaeb.org	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 www.juggluco.nl	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser; the download notice in curve/*jugglucotext.cpp; the on-phone web server redirects a plain-HTTP visit to its help page (watchserver.cpp)
@@ -63,3 +76,4 @@ www.strato.nl	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): 
 www.techradar.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 www.twilio.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
 xirsys.com	link	Juggluco help text (Common/src/mobile/res/values*/html.xml): a link the patient can tap, opened in the browser
+youtrack.jetbrains.com	link+apk	Kotlin standard library message text pointing to JetBrains' issue tracker (dex); never contacted

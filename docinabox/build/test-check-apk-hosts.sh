@@ -32,7 +32,7 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
     z.writestr("classes.dex", blob("dex\n035", "https://dex-url.example.com/v1/x", "tk.glucodata.Natives",
                                    "androidx.core.app", "logback.xml", "Lkotlin/jvm/internal/Intrinsics;"))
     z.writestr("classes2.dex", blob("dex-bare.example.org", "say \"quoted.example.net\" here"))
-    z.writestr("lib/arm64-v8a/libjuggluco.so", blob("\x7fELF", "wss://so-arm64.example.com:443/socket"))
+    z.writestr("lib/arm64-v8a/libjuggluco.so", blob("\x7fELF", "wss://so-arm64.example.com:443/socket", "2.sg", "b.fk", "kzx.kz"))
     z.writestr("lib/armeabi-v7a/libjuggluco.so", blob("\x7fELF", "http://so-armv7.example.com"))
     z.writestr("assets/notes.txt", "https://asset-not-scanned.example.com")
     z.writestr("AndroidManifest.xml", blob("manifest"))
@@ -55,16 +55,23 @@ for h in $found; do
 done
 grep -v "^so-armv7.example.com	" "$tmp/baseline.txt" > "$tmp/without.txt"
 expect 1 "a host only in the armeabi-v7a library is found" CHECK_HOSTS_BASELINE="$tmp/without.txt" "$check" "$tmp/app.apk"
-expect_output "so-armv7.example.com	lib/armeabi-v7a/libjuggluco.so" "  ... and names the library"
+expect_output "lib/armeabi-v7a/libjuggluco.so: \"http://so-armv7.example.com\"" "  ... and shows the library and the string"
 
 { cat "$tmp/baseline.txt"; printf 'gone-dependency.example.org\tlicence+apk\tA dependency no longer used\n'; } > "$tmp/gone.txt"
 expect 1 "a +apk line whose host is gone from the APK fails" CHECK_HOSTS_BASELINE="$tmp/gone.txt" "$check" "$tmp/app.apk"
 expect_output "gone-dependency.example.org" "  ... and names it"
+expect 0 "--new-only (a minified release APK): a +apk line may be gone" \
+  CHECK_HOSTS_BASELINE="$tmp/gone.txt" "$check" "$tmp/app.apk" --new-only
+grep -v "^dex-url.example.com	" "$tmp/gone.txt" > "$tmp/without.txt"
+expect 1 "--new-only: a new host still fails" CHECK_HOSTS_BASELINE="$tmp/without.txt" "$check" "$tmp/app.apk" --new-only
+expect 2 "an unknown option is an error" CHECK_HOSTS_BASELINE="$tmp/baseline.txt" "$check" "$tmp/app.apk" --gone-only
 
 CHECK_HOSTS_BASELINE="$tmp/baseline.txt" "$check" "$tmp/app.apk" --report > "$tmp/out" 2>&1 || true
-if grep -q "asset-not-scanned\|androidx.core.app\|tk.glucodata\|logback" "$tmp/out"; then
-  echo "FAIL only dex and .so files are read, and names are not hosts:"; sed 's/^/     /' "$tmp/out"; failures=$((failures + 1))
-else echo "ok   only dex and .so files are read, and package and file names are not hosts"; fi
+if grep -q "asset-not-scanned\|androidx.core.app\|tk.glucodata\|logback\|2\.sg\|b\.fk\|kzx\.kz" "$tmp/out"; then
+  echo "FAIL only dex and .so files are read; names and short binary runs are not hosts:"; sed 's/^/     /' "$tmp/out"; failures=$((failures + 1))
+else echo "ok   only dex and .so files are read; names and short binary runs are not hosts"; fi
+if grep -qF "classes2.dex: \"say \\\"quoted.example.net\\\" here\"" "$tmp/out"; then echo "ok   --report shows each host's string"
+else echo "FAIL --report shows each host's string:"; sed 's/^/     /' "$tmp/out"; failures=$((failures + 1)); fi
 
 expect 2 "no APK is an error" CHECK_HOSTS_BASELINE="$tmp/baseline.txt" "$check" "$tmp/none.apk"
 expect 2 "an APK without dex files is an error" CHECK_HOSTS_BASELINE="$tmp/baseline.txt" "$check" "$tmp/nodex.apk"

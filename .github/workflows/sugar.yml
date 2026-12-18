@@ -76,6 +76,8 @@ jobs:
       # prebuilt libraries included), against the same baseline. Self-test first.
       - name: APK host check self-test
         run: docinabox/build/test-check-apk-hosts.sh
+      - name: Hosts in the debug APK, with the strings that name them (for review)
+        run: docinabox/build/check-apk-hosts.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/debug/*.apk --report
       - name: No hosts beyond the baseline in the debug APK
         run: docinabox/build/check-apk-hosts.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/debug/*.apk
       # Only main writes the cache; other branches reuse it.
@@ -168,7 +170,7 @@ jobs:
       - name: No removed clouds (ChatGPT, Sibionics login, LibreView, Clarity, internet mirroring) in the release APK
         run: docinabox/build/check-apk-clouds.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/release/docinabox-sugar-*.apk
       - name: No hosts beyond the baseline in the release APK
-        run: docinabox/build/check-apk-hosts.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/release/docinabox-sugar-*.apk
+        run: docinabox/build/check-apk-hosts.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/release/docinabox-sugar-*.apk --new-only
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
