@@ -210,6 +210,7 @@ public static void show(MainActivity context,View parent) {
 			 (buttonView,  isChecked) -> {
 				Natives.setXdripServerLocal(isChecked);
 			 });
+	tk.glucodata.docinabox.Sugar.webServerLocalOnly(local);   // DocInABox Sugar: web server answers this phone only
 
 	var privkey=getbutton(context,R.string.privatekey);
 	privkey.setOnClickListener(
@@ -229,6 +230,7 @@ public static void show(MainActivity context,View parent) {
 	var UploadWeb=new android.widget.Button(context);
 	UploadWeb.setText(R.string.webuploadpages);
 	UploadWeb.setOnClickListener(v->WebPageUpload.show(context));
+	tk.glucodata.docinabox.Sugar.hide(UploadWeb);   // DocInABox Sugar: no added pages (they could send readings elsewhere)
 
 
 	var Close=getbutton(context,R.string.closename);
@@ -256,6 +258,7 @@ public static void show(MainActivity context,View parent) {
 				}
 			}
 		});
+	tk.glucodata.docinabox.Sugar.httpsServerOff(sslbox, privkey, chain, labport, portview);   // DocInABox Sugar: no https server on the network
 	boolean GiveAmounts=Natives.getGiveAmounts();
 	var treatments=getcheckbox(context,R.string.treatments,GiveAmounts);
 	int[] nochangeamounts={0};

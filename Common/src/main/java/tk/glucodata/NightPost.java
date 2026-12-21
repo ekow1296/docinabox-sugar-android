@@ -120,6 +120,7 @@ final static String success=Applic.getContext().getString(R.string.success).inte
 static private String uploadstatus=nothing;
 @Keep
 static public boolean deleteUrl(String urlstring,String secret) {
+    if(!tk.glucodata.docinabox.Sugar.uploadAllowed(urlstring)) { uploadstatus=tk.glucodata.docinabox.Sugar.NOT_SENT; return false; }   // DocInABox Sugar: paired address only
     patch();
     uploadtime=System.currentTimeMillis();
     {if(doLog) {Log.i(LOG_ID,"deleteUrl "+urlstring+" "+ secret);};};
@@ -193,6 +194,7 @@ private static String gettoken(long now) {
     var Nighturl=Natives.getnightuploadurl();
     var secret=Natives.getnightuploadsecret();
     var authstr=Nighturl+ "/api/v2/authorization/request/"+secret;
+    if(!tk.glucodata.docinabox.Sugar.uploadAllowed(authstr)) { uploadstatus=tk.glucodata.docinabox.Sugar.NOT_SENT; return ""; }   // DocInABox Sugar: paired address only
     try {
 
         URL url = new URL(authstr);
@@ -226,6 +228,7 @@ private static String gettoken(long now) {
 private static long uploadtime=System.currentTimeMillis();
 @Keep
 static public int upload(String httpurl,byte[] postdata,String secret,boolean put) {
+    if(!tk.glucodata.docinabox.Sugar.uploadAllowed(httpurl)) { uploadstatus=tk.glucodata.docinabox.Sugar.NOT_SENT; return -1; }   // DocInABox Sugar: paired address only
     patch();
     uploadtime=System.currentTimeMillis();
     {if(doLog) {Log.i(LOG_ID,"upload("+httpurl+",#"+postdata.length+","+ secret+","+(put?"PUT":"POST")+")");};};
@@ -251,7 +254,7 @@ static public int upload(String httpurl,byte[] postdata,String secret,boolean pu
         outputPost.flush();
         outputPost.close();
         final int code=urlConnection.getResponseCode();
-        tk.glucodata.docinabox.Sugar.uploadResult(code);   // DocInABox Sugar: 401 = unpaired on the website
+        tk.glucodata.docinabox.Sugar.uploadResult(code, httpurl, urlConnection.getHeaderField("X-Rejected"), postdata);   // DocInABox Sugar: 401 = unpaired on the website; readings from before pairing
         String res=getstring(urlConnection);
         final String resstr="upload ResponseCode="+code+"\n"+res;
         if(code!=200&&code!=201) {
@@ -321,6 +324,7 @@ public static void  config(MainActivity act, View settingsview) {
        visible.setButtonDrawable(R.drawable.password_visible);
       visible.setMinimumWidth(0);
       visible.setMinWidth(0);
+    tk.glucodata.docinabox.Sugar.lockNightscout(url, editsecret, visible, v3box);   // DocInABox Sugar: set only by pairing
         getMargins(wake).topMargin= (int)(GlucoseCurve.metrics.density*7.0);
        //visible.setText(R.string.visible);
     int pad= (int)tk.glucodata.GlucoseCurve.metrics.density*7;
@@ -421,6 +425,7 @@ public static void  config(MainActivity act, View settingsview) {
             closerun.run();
             });
     save.setOnClickListener(v-> {
+            if(!tk.glucodata.docinabox.Sugar.nightscoutUrlAllowed(act, url.getText().toString())) return;   // DocInABox Sugar: https only
             act.poponback();
             closerun.run();
             setNightUploader(url.getText().toString(),editsecret.getText().toString(),activebox.isChecked(),isWearable?false:v3box.isChecked());
