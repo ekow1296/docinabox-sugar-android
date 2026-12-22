@@ -672,6 +672,7 @@ CheckDirectionBox ICE;
             bleclient=Natives.getbackupbleclient(hostindex);
          else
             bleclient=!Scans.isChecked();
+         if(!tk.glucodata.docinabox.SugarMirror.saveAllowed(act,selectedTransport,Password.isChecked()?editpass.getText().toString():null,names,struse)) return -15;   // DocInABox Sugar: home network and a password
          int pos=Natives.changebackuphost(hostindex,names,struse,dodetect,usesNetwork?portedit.getText().toString():"0", Amounts.isChecked(),Stream.isChecked(),Scans.isChecked(),restore.isChecked(),receiver,activeonly.isChecked(),passiveonly.isChecked(),Password.isChecked()?editpass.getText().toString():null,starttime,selectedLabel,usesNetwork&&testip.isChecked(),usesNetwork&&checkhostname.isChecked(), ice?ICEstring:null,mirrorSide,selectedTransport,bleclient);
 
          if(pos<0) {
@@ -1048,6 +1049,7 @@ new View[]{Portlabel,portedit,checkhostname},new View[]{IPslabel,detect},
 
       var deactive=getcheckbox(act,R.string.off,Natives.getHostDeactivated(pos));
       deactive.setOnCheckedChangeListener( (buttonView,  isChecked)->  {
+                if(!isChecked&&!tk.glucodata.docinabox.SugarMirror.switchOnAllowed(act,pos)) { buttonView.setChecked(true); return; }   // DocInABox Sugar: home network and a password
                 Natives.setHostDeactivated(pos,isChecked);
                 hostadapt.notifyItemChanged(pos);
                 BleMirror.configurationChanged();

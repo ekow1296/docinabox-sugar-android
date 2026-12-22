@@ -95,6 +95,8 @@ public final class Redeem {
 
     /** Blocking network call: run it off the main thread. */
     public static Result redeem(String server, String code, String deviceId, String model, String firmware) {
+        // Every pairing request goes through here: QR, typed code and a server remembered by an older version.
+        if (PairingCode.serverOrNull(server) == null) return new Refused(PairingCode.NOT_SECURE);
         HttpURLConnection c = null;
         try {
             byte[] body = requestBody(code, deviceId, model, firmware).getBytes(StandardCharsets.UTF_8);
