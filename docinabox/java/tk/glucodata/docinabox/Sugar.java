@@ -52,12 +52,43 @@ public final class Sugar {
         } catch (Throwable ignored) {
             // natives not loaded (start-up stopped early): nothing can upload either
         }
+        Context context = tk.glucodata.Applic.app;
+        if (context != null) SugarPairing.atStart(context);
     }
 
-    /** Every Nightscout upload's HTTP status; a 401 means this phone was unpaired on the website. */
-    public static void uploadResult(int httpCode) {
+    /**
+     * Every Nightscout upload's HTTP status (a 401 means this phone was unpaired on the website) and
+     * the server's X-Rejected-Before-Pairing header: how many readings in it were from before pairing.
+     */
+    public static void uploadResult(int httpCode, String rejectedBeforePairing) {
         if (!ON) return;
         Context context = tk.glucodata.Applic.app;
-        if (context != null) SugarPairing.recordUploadResult(context, httpCode);
+        if (context != null) SugarPairing.recordUploadResult(context, httpCode, count(rejectedBeforePairing));
+    }
+
+    /** A header's count: digits only (at most 9), anything else is 0. */
+    static int count(String header) {
+        if (header == null) return 0;
+        String h = header.trim();
+        return h.matches("[0-9]{1,9}") ? Integer.parseInt(h) : 0;
+    }
+
+    /** False while the pairing changes, so Juggluco's uploader sends nothing then (SugarPairing.save). */
+    public static boolean uploadAllowed() {
+        if (!ON) return true;
+        Context context = tk.glucodata.Applic.app;
+        return context == null || !SugarPairing.switching(context);
+    }
+
+    /** X-Device-Time for each Nightscout upload: this phone's clock when the request is made; null upstream. */
+    public static String deviceTimeOrNull() {
+        return ON ? deviceTime(System.currentTimeMillis()) : null;
+    }
+
+    /** UTC with milliseconds and Z, e.g. 2026-12-21T09:15:02.123Z. */
+    static String deviceTime(long millis) {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return f.format(new java.util.Date(millis));
     }
 }

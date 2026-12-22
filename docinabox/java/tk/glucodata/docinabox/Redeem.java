@@ -25,11 +25,14 @@ public final class Redeem {
         public final String token;
         public final String patientName;     // may be null: the patient chose no name
         public final String nightscoutUrl;
+        /** The patient's account marker (32 lowercase hex), or null: tells two accounts apart. Never logged. */
+        public final String accountMarker;
 
-        Ok(String token, String patientName, String nightscoutUrl) {
+        Ok(String token, String patientName, String nightscoutUrl, String accountMarker) {
             this.token = token;
             this.patientName = patientName;
             this.nightscoutUrl = nightscoutUrl;
+            this.accountMarker = accountMarker;
         }
     }
 
@@ -71,7 +74,7 @@ public final class Redeem {
                     return new Refused("This code is not for DocInABox Sugar. Make a new code on your DocInABox page.");
                 }
                 String name = o.isNull("patient_name") ? null : o.optString("patient_name", null);
-                return new Ok(token, name == null || name.isEmpty() ? null : name, url);
+                return new Ok(token, name == null || name.isEmpty() ? null : name, url, marker(o.opt("account_marker")));
             } catch (JSONException e) {
                 return new TryLater("unexpected answer from the server");
             }
@@ -91,6 +94,11 @@ public final class Redeem {
             return new Refused(detail);
         }
         return status >= 500 ? new TryLater("server error " + status) : new Refused("The server refused the code (HTTP " + status + ").");
+    }
+
+    /** The account marker if it is exactly 32 lowercase hex characters; anything else is none. */
+    static String marker(Object value) {
+        return value instanceof String && ((String) value).matches("[0-9a-f]{32}") ? (String) value : null;
     }
 
     /** Blocking network call: run it off the main thread. */

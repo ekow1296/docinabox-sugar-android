@@ -120,6 +120,7 @@ final static String success=Applic.getContext().getString(R.string.success).inte
 static private String uploadstatus=nothing;
 @Keep
 static public boolean deleteUrl(String urlstring,String secret) {
+    if(!tk.glucodata.docinabox.Sugar.uploadAllowed()) return false;   // DocInABox Sugar: not while pairing changes
     patch();
     uploadtime=System.currentTimeMillis();
     {if(doLog) {Log.i(LOG_ID,"deleteUrl "+urlstring+" "+ secret);};};
@@ -226,6 +227,7 @@ private static String gettoken(long now) {
 private static long uploadtime=System.currentTimeMillis();
 @Keep
 static public int upload(String httpurl,byte[] postdata,String secret,boolean put) {
+    if(!tk.glucodata.docinabox.Sugar.uploadAllowed()) return -1;   // DocInABox Sugar: not while pairing changes
     patch();
     uploadtime=System.currentTimeMillis();
     {if(doLog) {Log.i(LOG_ID,"upload("+httpurl+",#"+postdata.length+","+ secret+","+(put?"PUT":"POST")+")");};};
@@ -244,6 +246,7 @@ static public int upload(String httpurl,byte[] postdata,String secret,boolean pu
             urlConnection.setRequestProperty("Authorization", gettoken(uploadtime));
         urlConnection.setRequestProperty("Content-Type", "application/json");
         { String ua=tk.glucodata.docinabox.Sugar.userAgentOrNull(); if(ua!=null) urlConnection.setRequestProperty("User-Agent", ua); }   // DocInABox Sugar
+        { String dt=tk.glucodata.docinabox.Sugar.deviceTimeOrNull(); if(dt!=null) urlConnection.setRequestProperty("X-Device-Time", dt); }   // DocInABox Sugar
            urlConnection.setRequestProperty( "Content-Length", Integer.toString( postdata.length ));
 
         OutputStream outputPost = new BufferedOutputStream(urlConnection.getOutputStream());
@@ -251,7 +254,7 @@ static public int upload(String httpurl,byte[] postdata,String secret,boolean pu
         outputPost.flush();
         outputPost.close();
         final int code=urlConnection.getResponseCode();
-        tk.glucodata.docinabox.Sugar.uploadResult(code);   // DocInABox Sugar: 401 = unpaired on the website
+        tk.glucodata.docinabox.Sugar.uploadResult(code, urlConnection.getHeaderField("X-Rejected-Before-Pairing"));   // DocInABox Sugar: 401 = unpaired on the website
         String res=getstring(urlConnection);
         final String resstr="upload ResponseCode="+code+"\n"+res;
         if(code!=200&&code!=201) {

@@ -414,6 +414,44 @@ extern "C" JNIEXPORT void JNICALL fromjava(wakeuploader) (JNIEnv *env, jclass cl
 extern "C" JNIEXPORT void JNICALL fromjava(resetuploader) (JNIEnv *env, jclass clazz) {
     reset();
     } 
+// DocInABox Sugar: the Nightscout backlog of the earlier pairing (SUGAR.md, "Pairing with another account").
+// Counts the glucose readings not yet sent (those the uploader would send next, from the last 30 days);
+// with skip, marks them and the treatments as sent, so they are never sent to the account paired next.
+// Called only while the uploader thread is stopped. Nothing is deleted from the phone.
+static int docinaboxNightBacklog(bool skip) {
+    const int last=sensors->last();
+    if(last<0)
+        return 0;
+    const uint32_t mintime=time(nullptr)-nighttimeback;
+    int count=0;
+    for(int sensorid=sensors->firstafter(mintime);sensorid<=last;sensorid++) {
+        if(SensorGlucoseData *sens=sensors->getSensorData(sensorid)) {
+            std::span<const ScanData> gdata=sens->getDefiniteStream();
+            const int len=gdata.size();
+            for(int pos=sens->getinfo()->nightiter;pos<len;pos++) {
+                const ScanData *el=&gdata[pos];
+                if(el->valid(pos)&&el->gettime()>mintime)
+                    ++count;
+                }
+            if(skip&&sens->getinfo()->nightiter<len)
+                sens->getinfo()->nightiter=len;
+            }
+        }
+    if(skip) {
+        settings->data()->nightsensor=0;
+        settings->data()->lastuploadtime=time(nullptr);
+        for(auto *numdata:numdatas)
+            numdata->setNightSend(numdata->getlastpos());
+        }
+    return count;
+    }
+extern "C" JNIEXPORT jint JNICALL fromjava(docinaboxNightBacklog) (JNIEnv *env, jclass clazz,jboolean skip) {
+    return docinaboxNightBacklog(skip);
+    }
+extern "C" JNIEXPORT jboolean JNICALL fromjava(docinaboxUploaderRunning) (JNIEnv *env, jclass clazz) {
+    return uploaderrunning;
+    }
+// End DocInABox Sugar
 
 void enduploaderthread() {
     if(uploaderrunning) {
