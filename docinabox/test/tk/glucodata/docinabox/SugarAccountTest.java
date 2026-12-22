@@ -139,13 +139,34 @@ public class SugarAccountTest {
     }
 
     @Test
-    public void theLastPairingIsForgottenAtOnceWhenNothingIsUnsent() {
+    public void readingsTakenWhileUnpairedNeverGoToTheNextAccount() {
+        // Ama unpairs with nothing unsent. Juggluco goes on reading her sensor while unpaired, so
+        // when Kofi pairs, her readings since then must be skipped, not sent to Kofi.
         FakePrefs p = new FakePrefs();
         SugarPairing.save(p, S1, ok("Ama", M1));
         uploader.backlog = 0;
         SugarPairing.forget(p, T0);
-        assertNull(SugarPairing.earlier(p, T0));
-        assertFalse(p.contains(SugarPairing.KEY_LAST_MARKER));
+        assertEquals("kept even with nothing unsent", M1, p.getString(SugarPairing.KEY_LAST_MARKER, null));
+        assertNotNull(SugarPairing.earlier(p, T0 + 13 * DAY));
+        uploader.backlog = 288;   // a day of readings taken while unpaired
+        uploader.calls.clear();
+        SugarPairing.save(p, S1, ok("Kofi", M2));
+        assertEquals("all of them skipped", 288, uploader.skipped);
+        assertEquals(0, uploader.backlog);
+        assertEquals(java.util.Arrays.asList("off ", "skip", "on https://api.docinabox.com.gh/v1/ns/x"), uploader.calls);
+        assertTrue(SugarPairing.status(p).contains("(288 readings)"));
+    }
+
+    @Test
+    public void unpairedOnTheWebsiteWithNothingUnsentIsKeptToo() {
+        FakePrefs p = new FakePrefs();
+        SugarPairing.save(p, S1, ok("Ama", M1));
+        uploader.backlog = 0;
+        SugarPairing.recordUploadResult(p, 401, 0, T0);
+        SugarPairing.forget(p, T0 + DAY);   // then Unpair on the phone
+        uploader.backlog = 5;
+        SugarPairing.save(p, S1, ok("Kofi", M2));
+        assertEquals(5, uploader.skipped);
     }
 
     @Test

@@ -43,7 +43,11 @@ public final class SugarPairing {
     /** Set while the pairing changes: Juggluco's uploader sends nothing then. */
     static final String KEY_SWITCHING = "switching";
 
-    /** The last pairing is forgotten this long after unpairing (at once when nothing was left unsent). */
+    /**
+     * The last pairing is forgotten this long after unpairing, and never sooner: Juggluco goes on
+     * reading the sensor while unpaired, so even with nothing unsent at unpairing there can be readings
+     * the next account must not get.
+     */
     static final long KEEP_LAST_MILLIS = 14L * 24 * 60 * 60 * 1000;
     /** Longest wait for Juggluco's uploader to stop (its connect and read timeouts are 10 s and 60 s). */
     static final long STOP_WAIT_MILLIS = 90_000L;
@@ -194,7 +198,6 @@ public final class SugarPairing {
         e.putBoolean(KEY_PAIRED, false).remove(KEY_NAME).remove(KEY_MARKER).putBoolean(KEY_UNPAIRED_BY_SERVER, false)
                 .remove(KEY_LAST_OK).remove(KEY_NIGHTSCOUT).remove(KEY_NOT_SENT).remove(KEY_BEFORE_PAIRING)
                 .remove(KEY_EARLIER_SKIPPED).commit();
-        forgetLastIfNothingUnsent(p);
     }
 
     static int uploadResult(Context c, long requestGeneration, String url, int httpCode, int rejectedBeforePairing) {
@@ -267,17 +270,6 @@ public final class SugarPairing {
 
     private static SharedPreferences.Editor forgetLast(SharedPreferences.Editor e) {
         return e.remove(KEY_LAST_SERVER).remove(KEY_LAST_NAME).remove(KEY_LAST_MARKER).remove(KEY_LAST_UNPAIRED_AT);
-    }
-
-    /** Nothing left unsent: the next pairing cannot receive the earlier one's readings, so the last pairing is not needed. */
-    private static void forgetLastIfNothingUnsent(SharedPreferences p) {
-        int unsent;
-        try {
-            unsent = uploader.backlog(false);
-        } catch (Throwable t) {
-            return;   // natives not loaded: keep it
-        }
-        if (unsent == 0) forgetLast(p.edit()).commit();
     }
 
     private static void putOrRemove(SharedPreferences.Editor e, String key, String value) {
