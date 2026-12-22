@@ -115,10 +115,9 @@ public final class Sugar {
             "Readings are not being sent because the address is not the one set at pairing. Pair again on the Sugar pairing screen.";
 
     /**
-     * Every Nightscout request (upload, delete, v3 token): false (do not send) while the pairing
-     * changes, or unless it goes to the address pairing set. A refusal is kept so the pairing screen says why nothing is sent.
+     * Each upload's start: notes the pairing it is sent for, so uploadResult can ignore an answer
+     * that comes after the pairing changed; then asks uploadAllowed.
      */
-    /** Each upload's start: notes the pairing it is sent for (uploadResult), then asks uploadAllowed. */
     public static boolean uploadStart(String url) {
         if (ON) REQUEST_GENERATION.set(SugarPairing.generation.get());
         return uploadAllowed(url);
@@ -126,6 +125,10 @@ public final class Sugar {
 
     private static final ThreadLocal<Long> REQUEST_GENERATION = new ThreadLocal<>();
 
+    /**
+     * Every Nightscout request (upload, delete, v3 token): false (do not send) while the pairing
+     * changes, or unless it goes to the address pairing set. A refusal is kept so the pairing screen says why nothing is sent.
+     */
     public static boolean uploadAllowed(String url) {
         if (!ON) return true;
         Context c = tk.glucodata.Applic.app;
