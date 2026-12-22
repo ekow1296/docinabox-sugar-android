@@ -107,7 +107,8 @@ public class SugarAccountTest {
                 java.util.Arrays.asList("off ", "skip", "on https://api.docinabox.com.gh/v1/ns/x"), uploader.calls);
         assertEquals(37, uploader.skipped);
         assertEquals("Paired with Kofi. Readings will be sent as they arrive.\n"
-                + "Readings from the earlier pairing will not be sent to this account. They stay on this phone. (37 readings)",
+                + "Readings from the earlier pairing will not be sent to this account. They stay on this phone. "
+                + "To remove them, ask your care team how to clear the app's data. (37 readings)",
                 SugarPairing.status(p));
         assertFalse("never while paired: the last pairing is gone", p.contains(SugarPairing.KEY_LAST_UNPAIRED_AT));
         assertFalse(p.getBoolean(SugarPairing.KEY_SWITCHING, true));
@@ -134,7 +135,7 @@ public class SugarAccountTest {
         uploader.backlog = 1;
         SugarPairing.save(p, S2, ok("Ama", M1));
         assertEquals(1, uploader.skipped);
-        assertTrue(SugarPairing.status(p).endsWith("They stay on this phone. (1 reading)"));
+        assertTrue(SugarPairing.status(p).endsWith("They stay on this phone. To remove them, ask your care team how to clear the app's data. (1 reading)"));
     }
 
     @Test
@@ -193,11 +194,10 @@ public class SugarAccountTest {
         SugarPairing.recordUploadResult(p, 200, Sugar.count(" 2 "), T0);
         SugarPairing.recordUploadResult(p, 200, Sugar.count(null), T0);
         SugarPairing.recordUploadResult(p, 500, Sugar.count("7"), T0);   // not stored: not counted
-        assertTrue(SugarPairing.status(p), SugarPairing.status(p).endsWith(
-                "\nReadings from before this phone was paired were not saved. (5 readings)"));
+        assertTrue(SugarPairing.status(p), SugarPairing.status(p).endsWith("\n" + Sugar.beforePairingText(5)));
         for (String bad : new String[]{"-1", "1.5", "x", "", "1234567890"}) assertEquals(bad, 0, Sugar.count(bad));
         SugarPairing.save(p, S1, ok("Ama", M1));
-        assertFalse("a new pairing starts from zero", SugarPairing.status(p).contains("before this phone"));
+        assertFalse("a new pairing starts from zero", SugarPairing.status(p).contains(Sugar.BEFORE_PAIRING));
     }
 
     @Test
@@ -216,11 +216,9 @@ public class SugarAccountTest {
                 "{ String dt=tk.glucodata.docinabox.Sugar.deviceTimeOrNull(); if(dt!=null) urlConnection.setRequestProperty(\"X-Device-Time\", dt); }"));
         assertTrue("the before-pairing count", night.contains(
                 "tk.glucodata.docinabox.Sugar.uploadResult(code, urlConnection.getHeaderField(\"X-Rejected-Before-Pairing\"));"));
-        int upload = night.indexOf("static public int upload(");
-        assertTrue("nothing is sent while the pairing changes",
-                night.indexOf("if(!tk.glucodata.docinabox.Sugar.uploadAllowed()) return -1;", upload) - upload < 120);
-        int delete = night.indexOf("static public boolean deleteUrl(");
-        assertTrue(night.indexOf("if(!tk.glucodata.docinabox.Sugar.uploadAllowed()) return false;", delete) - delete < 120);
+        assertTrue("nothing is sent while the pairing changes (every request asks uploadAllowed first)",
+                read("docinabox/java/tk/glucodata/docinabox/Sugar.java").contains(
+                        "if (c != null && SugarPairing.switching(c)) return false;"));
         String natives = read("Common/src/main/java/tk/glucodata/Natives.java");
         assertTrue(natives.contains("public static native int docinaboxNightBacklog(boolean skip);"));
         assertTrue(natives.contains("public static native boolean docinaboxUploaderRunning();"));

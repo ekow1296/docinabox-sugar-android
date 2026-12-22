@@ -21,6 +21,15 @@ public final class SugarPairing {
     static final String KEY_NAME = "patient_name";
     static final String KEY_UNPAIRED_BY_SERVER = "unpaired_by_server";
     static final String KEY_LAST_OK = "last_ok";
+    /** The Nightscout address pairing set: the only one Juggluco's uploader may send to. */
+    static final String KEY_NIGHTSCOUT = "nightscout_url";
+    /** A Nightscout request was refused because its address is not the paired one (cleared by a sent upload or pairing). */
+    static final String KEY_NOT_SENT = "not_sent_wrong_address";
+    /** The running count of readings from before pairing that were not saved (X-Rejected-Before-Pairing, items 37 and 46). */
+    static final String KEY_BEFORE_PAIRING = "before_pairing";
+    /** How many mirrors Sugar switched off because they need a password and the home network (a count, no addresses). */
+    static final String KEY_MIRRORS_OFF = "mirrors_switched_off";
+
     /** The paired account's marker (32 lowercase hex), or none. Never logged. */
     static final String KEY_MARKER = "account_marker";
     /** The last pairing, kept after unpairing to tell whether the next pairing is another account. */
@@ -30,8 +39,6 @@ public final class SugarPairing {
     static final String KEY_LAST_UNPAIRED_AT = "last_unpaired_at";
     /** Readings of the earlier pairing that were never sent to this account (a count). */
     static final String KEY_EARLIER_SKIPPED = "earlier_pairing_skipped";
-    /** Readings the server did not save because they are from before pairing (X-Rejected-Before-Pairing, a count). */
-    static final String KEY_REJECTED_BEFORE = "rejected_before_pairing";
     /** Set while the pairing changes: Juggluco's uploader sends nothing then. */
     static final String KEY_SWITCHING = "switching";
 
@@ -41,9 +48,8 @@ public final class SugarPairing {
     static final long STOP_WAIT_MILLIS = 90_000L;
 
     public static final String EARLIER_NOT_SENT =
-            "Readings from the earlier pairing will not be sent to this account. They stay on this phone.";
-    public static final String BEFORE_PAIRING_NOT_SAVED =
-            "Readings from before this phone was paired were not saved.";
+            "Readings from the earlier pairing will not be sent to this account. They stay on this phone. "
+            + "To remove them, ask your care team how to clear the app's data.";
 
     /** Who a pairing is with: the server, the first name shown, the account marker. */
     static final class Identity {
@@ -86,6 +92,17 @@ public final class SugarPairing {
     }
 
     public static boolean isPaired(Context c) { return prefs(c).getBoolean(KEY_PAIRED, false); }
+
+    /** The Nightscout address pairing set, or null (not paired, or paired by a version before it was kept). */
+    public static String nightscoutUrl(Context c) {
+        SharedPreferences p = prefs(c);
+        return p.getBoolean(KEY_PAIRED, false) ? p.getString(KEY_NIGHTSCOUT, null) : null;
+    }
+
+    /** Pairings from before this version: keep the https address they set, once. */
+    static void adoptNightscoutUrl(Context c, String url) {
+        prefs(c).edit().putString(KEY_NIGHTSCOUT, url).apply();
+    }
 
     public static boolean unpairedByServer(Context c) { return prefs(c).getBoolean(KEY_UNPAIRED_BY_SERVER, false); }
 
@@ -131,11 +148,13 @@ public final class SugarPairing {
         } finally {
             SharedPreferences.Editor e = p.edit()
                     .putString(KEY_SERVER, server)
+                    .putString(KEY_NIGHTSCOUT, ok.nightscoutUrl)
                     .putBoolean(KEY_PAIRED, true)
                     .putString(KEY_NAME, ok.patientName)
                     .putBoolean(KEY_UNPAIRED_BY_SERVER, false)
+                    .remove(KEY_NOT_SENT)
                     .remove(KEY_LAST_OK)
-                    .remove(KEY_REJECTED_BEFORE)
+                    .remove(KEY_BEFORE_PAIRING)
                     .putInt(KEY_EARLIER_SKIPPED, skipped)
                     .putBoolean(KEY_SWITCHING, false);
             if (ok.accountMarker != null) e.putString(KEY_MARKER, ok.accountMarker); else e.remove(KEY_MARKER);
@@ -161,7 +180,8 @@ public final class SugarPairing {
         SharedPreferences.Editor e = p.edit();
         if (p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false)) keepLast(p, e, now);
         e.putBoolean(KEY_PAIRED, false).remove(KEY_NAME).remove(KEY_MARKER).putBoolean(KEY_UNPAIRED_BY_SERVER, false)
-                .remove(KEY_LAST_OK).remove(KEY_REJECTED_BEFORE).remove(KEY_EARLIER_SKIPPED).commit();
+                .remove(KEY_LAST_OK).remove(KEY_NIGHTSCOUT).remove(KEY_NOT_SENT).remove(KEY_BEFORE_PAIRING)
+                .remove(KEY_EARLIER_SKIPPED).commit();
         forgetLastIfNothingUnsent(p);
     }
 
@@ -180,10 +200,10 @@ public final class SugarPairing {
                 e.putBoolean(KEY_UNPAIRED_BY_SERVER, true).commit();
             }
         } else if (httpCode == 200 || httpCode == 201) {
-            SharedPreferences.Editor e = p.edit().putLong(KEY_LAST_OK, now);
+            SharedPreferences.Editor e = p.edit().putLong(KEY_LAST_OK, now).remove(KEY_NOT_SENT);
             if (rejectedBeforePairing > 0) {
-                long total = (long) p.getInt(KEY_REJECTED_BEFORE, 0) + rejectedBeforePairing;
-                e.putInt(KEY_REJECTED_BEFORE, (int) Math.min(total, Integer.MAX_VALUE));
+                long total = (long) p.getInt(KEY_BEFORE_PAIRING, 0) + rejectedBeforePairing;
+                e.putInt(KEY_BEFORE_PAIRING, (int) Math.min(total, Integer.MAX_VALUE));
             }
             e.apply();
         }
@@ -238,24 +258,58 @@ public final class SugarPairing {
         if (value != null) e.putString(key, value); else e.remove(key);
     }
 
+    static void recordMirrorsOff(Context c, int switchedNow, int stillOffAndFailing) {
+        SharedPreferences p = prefs(c);
+        int n = SugarMirror.switchedOffCount(p.getInt(KEY_MIRRORS_OFF, 0), switchedNow, stillOffAndFailing);
+        if (n != p.getInt(KEY_MIRRORS_OFF, 0)) p.edit().putInt(KEY_MIRRORS_OFF, n).apply();
+    }
+
+    static void mirrorTurnedOn(Context c) {
+        SharedPreferences p = prefs(c);
+        int n = p.getInt(KEY_MIRRORS_OFF, 0);
+        if (n > 0) p.edit().putInt(KEY_MIRRORS_OFF, n - 1).apply();
+    }
+
+    static void recordNotSent(Context c) {
+        SharedPreferences p = prefs(c);
+        if (p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_NOT_SENT, false)) p.edit().putBoolean(KEY_NOT_SENT, true).apply();
+    }
+
     /** One line for the pairing screen. */
     public static String status(Context c) { return status(prefs(c)); }
 
     static String status(SharedPreferences p) {
-        boolean pairedNow = p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false);
         String s = statusText(p.getBoolean(KEY_PAIRED, false), p.getBoolean(KEY_UNPAIRED_BY_SERVER, false),
                 p.getString(KEY_NAME, null), p.getLong(KEY_LAST_OK, 0L));
-        return withCounts(s, pairedNow ? p.getInt(KEY_EARLIER_SKIPPED, 0) : 0, pairedNow ? p.getInt(KEY_REJECTED_BEFORE, 0) : 0);
+        boolean paired = p.getBoolean(KEY_PAIRED, false);
+        boolean pairedNow = paired && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false);
+        s = withEarlierNotSent(s, pairedNow ? p.getInt(KEY_EARLIER_SKIPPED, 0) : 0);
+        s = withBeforePairing(s, paired ? p.getInt(KEY_BEFORE_PAIRING, 0) : 0);
+        s = withNotSent(s, pairedNow && p.getBoolean(KEY_NOT_SENT, false));
+        return withMirrorsOff(s, p.getInt(KEY_MIRRORS_OFF, 0));
     }
 
-    /** Adds a line for readings of the earlier pairing not sent here, and one for readings from before pairing. */
-    static String withCounts(String status, int earlierNotSent, int beforePairing) {
-        if (earlierNotSent > 0) status += "\n" + EARLIER_NOT_SENT + " (" + readings(earlierNotSent) + ")";
-        if (beforePairing > 0) status += "\n" + BEFORE_PAIRING_NOT_SAVED + " (" + readings(beforePairing) + ")";
-        return status;
+    /** Adds the line for readings of the earlier pairing that were not sent to this account. */
+    static String withEarlierNotSent(String status, int n) {
+        return n > 0 ? status + "\n" + EARLIER_NOT_SENT + " (" + readings(n) + ")" : status;
     }
 
     static String readings(int n) { return n == 1 ? "1 reading" : n + " readings"; }
+
+    /** Adds the line about mirrors Sugar switched off, whether paired or not. */
+    static String withMirrorsOff(String status, int n) {
+        return n > 0 ? status + "\n" + SugarMirror.SWITCHED_OFF : status;
+    }
+
+    /** Adds the line for readings from before pairing (not a fault), when there were any. */
+    static String withBeforePairing(String status, int n) {
+        return n > 0 ? status + "\n" + Sugar.beforePairingText(n) : status;
+    }
+
+    /** Adds the "not being sent" line when a request went nowhere because of its address. */
+    static String withNotSent(String status, boolean notSent) {
+        return notSent ? status + "\n" + Sugar.NOT_SENT : status;
+    }
 
     static String statusText(boolean paired, boolean unpairedByServer, String name, long lastOkMillis) {
         if (!paired) return "Not paired. On your DocInABox page choose Pair a glucose sensor, then scan the code or type it here.";

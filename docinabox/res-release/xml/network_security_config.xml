@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DocInABox Sugar release builds (replaces Juggluco's, which allows plain http everywhere): no
+     cleartext at all. The pairing address and the Nightscout address must be https (PairingCode,
+     Sugar.nightscoutUploadOk). Juggluco's own pages on 127.0.0.1 open in the browser, not in this app.
+     Only the system's certificate authorities are trusted. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -17,6 +17,8 @@
 // - leaves out the Sibionics GS3 cloud login (GS3ID, GetGS3ID: email and password to cgm.sibionics.io);
 //   docinabox/app-java's GetGS3ID only lets the patient type the GS3 account ID;
 // - adds the DocInABox pairing screen (docinabox/java, docinabox/res), its tests and a QR scanner;
+// - https only: no cleartext in release (docinabox/res-release network security config; debug also
+//   allows localhost and 10.0.2.2), and the pairing and Nightscout addresses must be https;
 // - release APK docinabox-sugar-<version>.apk, signed only with the DocInABox Sugar key if present.
 
 def docinabox = providers.gradleProperty('docinabox').map { it.toBoolean() }.getOrElse(false)
@@ -73,6 +75,10 @@ if (docinabox) {
                     manifest.srcFile '../docinabox/AndroidManifest.xml'
                 }
             }
+            // Network security config (replaces Juggluco's cleartext-everywhere one): no plain http in
+            // release; debug also allows http to localhost and the emulator's host, for test servers.
+            maybeCreate("${SUGAR_VARIANT}Debug").res.srcDirs += ['../docinabox/res-debug']
+            maybeCreate("${SUGAR_VARIANT}Release").res.srcDirs += ['../docinabox/res-release']
         }
         if (!sugarSigning.isEmpty()) {
             signingConfigs {

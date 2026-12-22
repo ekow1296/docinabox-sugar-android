@@ -65,6 +65,10 @@ jobs:
         run: ./gradlew $GRADLE_ARGS -Pabi=arm64-v8a :Common:testMobileLibre3SiDexNogoogleDebugUnitTest :Common:assembleMobileLibre3SiDexNogoogleDebug :Common:sugarSourceList
       - name: No removed clouds (ChatGPT, Sibionics login, LibreView, Clarity, internet mirroring) in the debug APK
         run: docinabox/build/check-apk-clouds.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/debug/*.apk
+      - name: No plain http in the debug APK (network security config, manifest)
+        run: |
+          docinabox/build/check-apk-https-test.sh
+          docinabox/build/check-apk-https.sh debug Common/build/outputs/apk/mobileLibre3SiDexNogoogle/debug/*.apk
       # Every host named in the Java, Kotlin, resources and C/C++ compiled into Sugar, against
       # docinabox/build/hosts-baseline.txt (SUGAR.md, "Host check"). Self-test first.
       - name: Host check self-test
@@ -160,6 +164,8 @@ jobs:
           echo "APK_NAME=$(basename "$apk" .apk)-${GITHUB_SHA::7}-unsigned" >> "$GITHUB_ENV"
       - name: No removed clouds (ChatGPT, Sibionics login, LibreView, Clarity, internet mirroring) in the release APK
         run: docinabox/build/check-apk-clouds.sh Common/build/outputs/apk/mobileLibre3SiDexNogoogle/release/docinabox-sugar-*.apk
+      - name: No plain http in the release APK (network security config, manifest)
+        run: docinabox/build/check-apk-https.sh release Common/build/outputs/apk/mobileLibre3SiDexNogoogle/release/docinabox-sugar-*.apk
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
