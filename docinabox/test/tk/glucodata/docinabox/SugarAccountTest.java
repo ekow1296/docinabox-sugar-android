@@ -220,6 +220,122 @@ public class SugarAccountTest {
         assertEquals(4, p.getInt(SugarPairing.KEY_BEFORE_PAIRING, 0));
     }
 
+    // ---------------------------------------------------------------- left the study (401 left_study)
+
+    private static final String LEFT = "{\"detail\":{\"code\":\"left_study\"}}";
+
+    /** A 401 body that counts how often it is read. */
+    private static final class CountingBody implements SugarPairing.Body {
+        final String body;
+        int reads;
+        CountingBody(String body) { this.body = body; }
+        @Override public String read() { reads++; return body; }
+    }
+
+    @Test
+    public void onlyDetailCodeLeftStudyIsLeftStudy() {
+        assertTrue(SugarPairing.leftStudy(LEFT));
+        assertTrue(SugarPairing.leftStudy("{\"detail\":{\"code\":\"left_study\",\"message\":\"x\"},\"other\":1}"));
+        for (String other : new String[]{null, "", "not json", "[]", "{}", "{\"detail\":\"left_study\"}",
+                "{\"detail\":{\"code\":\"LEFT_STUDY\"}}", "{\"detail\":{\"code\":\"unpaired\"}}",
+                "{\"detail\":{\"code\":1}}", "{\"detail\":{\"code\":null}}", "{\"code\":\"left_study\"}",
+                "{\"detail\":[{\"code\":\"left_study\"}]}", "{\"detail\":{\"code\":\"left_study\"}"}) {
+            assertFalse(String.valueOf(other), SugarPairing.leftStudy(other));
+        }
+    }
+
+    @Test
+    public void leftStudyStopsSendingAndSaysSo() {
+        FakePrefs p = new FakePrefs();
+        SugarPairing.save(p, S1, ok("Ama", M1));
+        uploader.calls.clear();
+        CountingBody body = new CountingBody(LEFT);
+        assertEquals(401, SugarPairing.uploadResult(p, SugarPairing.generation.get(), NS1 + "/api/v1/entries", 401, 0, body, T0));
+        assertEquals(1, body.reads);
+        assertEquals("the uploader is turned off", java.util.Arrays.asList("off "), uploader.calls);
+        assertEquals("You have left the study, so this phone no longer sends your readings. DocInABox Sugar keeps its own "
+                + "history of your readings on this phone until you clear the app's data. Ask your care team how.",
+                SugarPairing.status(p).split("\n")[0]);
+        assertFalse(SugarPairing.status(p).contains("unpaired"));
+        assertEquals("the last pairing is kept as for unpairing", S1, p.getString(SugarPairing.KEY_LAST_SERVER, null));
+
+        // Pairing again (same account, so the backlog is kept) clears it.
+        uploader.backlog = 5;
+        SugarPairing.save(p, S1, ok("Ama", M1));
+        assertEquals(-1, uploader.skipped);
+        assertFalse(p.contains(SugarPairing.KEY_LEFT_STUDY));
+        assertTrue(SugarPairing.status(p).startsWith("Paired with Ama."));
+    }
+
+    @Test
+    public void anyOther401IsThePlainUnpairing() {
+        for (String other : new String[]{null, "", "{\"detail\":\"Not authenticated\"}", "<html>", "{\"detail\":{\"code\":\"x\"}}"}) {
+            FakePrefs p = new FakePrefs();
+            SugarPairing.save(p, S1, ok("Ama", M1));
+            assertEquals(401, SugarPairing.uploadResult(p, SugarPairing.generation.get(), NS1 + "/api/v1/entries", 401, 0,
+                    new CountingBody(other), T0));
+            assertEquals(String.valueOf(other), "This phone was unpaired. Pair again to continue.", SugarPairing.status(p));
+            assertFalse(p.contains(SugarPairing.KEY_LEFT_STUDY));
+        }
+    }
+
+    @Test
+    public void theBodyIsReadOnlyForA401ForThisPairingFromThePairedAddress() {
+        FakePrefs p = new FakePrefs();
+        SugarPairing.save(p, S1, ok("Ama", M1));
+        long now = SugarPairing.generation.get();
+        CountingBody body = new CountingBody(LEFT);
+        assertEquals(200, SugarPairing.uploadResult(p, now, NS1 + "/api/v1/entries", 200, 0, body, T0));
+        assertEquals(500, SugarPairing.uploadResult(p, now, NS1 + "/api/v1/entries", 500, 0, body, T0));
+        assertEquals("another address", -1, SugarPairing.uploadResult(p, now, NS2 + "/api/v1/entries", 401, 0, body, T0));
+        assertEquals("an earlier pairing", -1, SugarPairing.uploadResult(p, now - 1, NS1 + "/api/v1/entries", 401, 0, body, T0));
+        assertEquals("not read", 0, body.reads);
+        assertTrue(SugarPairing.status(p).startsWith("Paired with Ama."));
+
+        SugarPairing.uploadResult(p, now, NS1 + "/api/v1/entries", 401, 0, new CountingBody(null), T0);   // plain unpairing
+        assertEquals("not read once unpaired", 401, SugarPairing.uploadResult(p, now, NS1 + "/api/v1/entries", 401, 0, body, T0));
+        assertEquals(0, body.reads);
+    }
+
+    @Test
+    public void unpairingOnThePhoneClearsLeftStudy() {
+        FakePrefs p = new FakePrefs();
+        SugarPairing.save(p, S1, ok("Ama", M1));
+        SugarPairing.uploadResult(p, SugarPairing.generation.get(), NS1 + "/api/v1/entries", 401, 0, new CountingBody(LEFT), T0);
+        SugarPairing.forget(p, T0);
+        assertFalse(p.contains(SugarPairing.KEY_LEFT_STUDY));
+        assertTrue(SugarPairing.status(p).startsWith("Not paired."));
+    }
+
+    @Test
+    public void theErrorBodyIsReadUpTo4KBAndNeverThrows() throws Exception {
+        final byte[][] stream = {LEFT.getBytes(StandardCharsets.UTF_8)};
+        java.net.HttpURLConnection con = new java.net.HttpURLConnection(new java.net.URL("https://api.docinabox.com.gh/")) {
+            @Override public java.io.InputStream getErrorStream() {
+                return stream[0] == null ? null : new java.io.ByteArrayInputStream(stream[0]);
+            }
+            @Override public void disconnect() {}
+            @Override public boolean usingProxy() { return false; }
+            @Override public void connect() {}
+        };
+        assertEquals(LEFT, Sugar.errorBody(con));
+        byte[] big = new byte[10_000];
+        java.util.Arrays.fill(big, (byte) 'a');
+        stream[0] = big;
+        assertEquals(Sugar.ERROR_BODY_MAX, Sugar.errorBody(con).length());
+        stream[0] = null;
+        assertNull(Sugar.errorBody(con));
+        java.net.HttpURLConnection broken = new java.net.HttpURLConnection(new java.net.URL("https://api.docinabox.com.gh/")) {
+            @Override public java.io.InputStream getErrorStream() {
+                return new java.io.InputStream() { @Override public int read() throws java.io.IOException { throw new java.io.IOException("reset"); } };
+            }
+            @Override public void disconnect() {}
+            @Override public boolean usingProxy() { return false; }
+            @Override public void connect() {}
+        };
+        assertNull(Sugar.errorBody(broken));
+    }
+
     @Test
     public void anAnswerAfterUnpairingIsIgnored() {
         FakePrefs p = new FakePrefs();
@@ -270,7 +386,7 @@ public class SugarAccountTest {
         assertTrue("X-Device-Time on every upload, made per request", night.contains(
                 "{ String dt=tk.glucodata.docinabox.Sugar.deviceTimeOrNull(); if(dt!=null) urlConnection.setRequestProperty(\"X-Device-Time\", dt); }"));
         assertTrue("the answer goes through Sugar, with its address, and Juggluco uses what Sugar returns", night.contains(
-                "final int code=tk.glucodata.docinabox.Sugar.uploadResult(urlConnection.getResponseCode(), httpurl, urlConnection.getHeaderField(\"X-Rejected-Before-Pairing\"));"));
+                "final int code=tk.glucodata.docinabox.Sugar.uploadResult(urlConnection, httpurl);"));
         assertTrue("each upload notes the pairing it is sent for",
                 night.contains("if(!tk.glucodata.docinabox.Sugar.uploadStart(httpurl)) {"));
         assertTrue(read("docinabox/java/tk/glucodata/docinabox/Sugar.java").contains(

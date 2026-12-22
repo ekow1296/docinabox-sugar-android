@@ -21,6 +21,8 @@ public final class SugarPairing {
     static final String KEY_PAIRED = "paired";
     static final String KEY_NAME = "patient_name";
     static final String KEY_UNPAIRED_BY_SERVER = "unpaired_by_server";
+    /** With KEY_UNPAIRED_BY_SERVER: the server's 401 said the patient has left the study (or pressed Stop). */
+    static final String KEY_LEFT_STUDY = "left_study";
     static final String KEY_LAST_OK = "last_ok";
     /** The Nightscout address pairing set: the only one Juggluco's uploader may send to. */
     static final String KEY_NIGHTSCOUT = "nightscout_url";
@@ -161,6 +163,7 @@ public final class SugarPairing {
                     .putBoolean(KEY_PAIRED, true)
                     .putString(KEY_NAME, ok.patientName)
                     .putBoolean(KEY_UNPAIRED_BY_SERVER, false)
+                    .remove(KEY_LEFT_STUDY)
                     .remove(KEY_NOT_SENT)
                     .remove(KEY_LAST_OK)
                     .remove(KEY_BEFORE_PAIRING)
@@ -191,13 +194,21 @@ public final class SugarPairing {
         SharedPreferences.Editor e = p.edit();
         if (p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false)) keepLast(p, e, now);
         e.putBoolean(KEY_PAIRED, false).remove(KEY_NAME).remove(KEY_MARKER).putBoolean(KEY_UNPAIRED_BY_SERVER, false)
-                .remove(KEY_LAST_OK).remove(KEY_NIGHTSCOUT).remove(KEY_NOT_SENT).remove(KEY_BEFORE_PAIRING)
+                .remove(KEY_LEFT_STUDY).remove(KEY_LAST_OK).remove(KEY_NIGHTSCOUT).remove(KEY_NOT_SENT).remove(KEY_BEFORE_PAIRING)
                 .remove(KEY_EARLIER_SKIPPED).commit();
         forgetLastIfNothingUnsent(p);
     }
 
-    static int uploadResult(Context c, long requestGeneration, String url, int httpCode, int rejectedBeforePairing) {
-        return uploadResult(prefs(c), requestGeneration, url, httpCode, rejectedBeforePairing, System.currentTimeMillis());
+    /** A 401's body, read only when asked (only for a 401 for the current pairing). */
+    interface Body { String read(); }
+
+    static int uploadResult(Context c, long requestGeneration, String url, int httpCode, int rejectedBeforePairing, Body body) {
+        return uploadResult(prefs(c), requestGeneration, url, httpCode, rejectedBeforePairing, body, System.currentTimeMillis());
+    }
+
+    static int uploadResult(SharedPreferences p, long requestGeneration, String url, int httpCode,
+                            int rejectedBeforePairing, long now) {
+        return uploadResult(p, requestGeneration, url, httpCode, rejectedBeforePairing, null, now);
     }
 
     /**
@@ -206,23 +217,46 @@ public final class SugarPairing {
      * then does not move its send position, so a late answer for an earlier pairing changes nothing.
      */
     static int uploadResult(SharedPreferences p, long requestGeneration, String url, int httpCode,
-                            int rejectedBeforePairing, long now) {
+                            int rejectedBeforePairing, Body body, long now) {
         String paired = p.getBoolean(KEY_PAIRED, false) ? p.getString(KEY_NIGHTSCOUT, null) : null;
         if (requestGeneration != generation.get()
                 || !Sugar.nightscoutUploadOk(url, paired, true, Sugar.LOCAL_HTTP_ALLOWED)) return -1;
-        recordUploadResult(p, httpCode, rejectedBeforePairing, now);
+        boolean leftStudy = httpCode == 401 && body != null && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false)
+                && leftStudy(body.read());
+        recordUploadResult(p, httpCode, rejectedBeforePairing, leftStudy, now);
         return httpCode;
     }
 
+    /**
+     * True only for a JSON body whose detail.code is "left_study" (the server's 401 once the patient
+     * has left the study or pressed Stop). Anything else, or an unreadable body, is false: a plain 401.
+     */
+    static boolean leftStudy(String body) {
+        if (body == null) return false;
+        try {
+            org.json.JSONObject detail = new org.json.JSONObject(body).optJSONObject("detail");
+            return detail != null && "left_study".equals(detail.opt("code"));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     static void recordUploadResult(SharedPreferences p, int httpCode, int rejectedBeforePairing, long now) {
+        recordUploadResult(p, httpCode, rejectedBeforePairing, false, now);
+    }
+
+    static void recordUploadResult(SharedPreferences p, int httpCode, int rejectedBeforePairing, boolean leftStudy, long now) {
         if (!p.getBoolean(KEY_PAIRED, false)) return;
         if (httpCode == 401) {
             if (!p.getBoolean(KEY_UNPAIRED_BY_SERVER, false)) {
-                // Unpaired on the website: stop sending, keep the readings on the phone.
+                // Unpaired on the website, or left the study: stop sending. Juggluco's history stays on
+                // the phone (decision 20); the last pairing is kept as for any unpairing.
                 uploader.set("", "", false);
                 SharedPreferences.Editor e = p.edit();
                 keepLast(p, e, now);
-                e.putBoolean(KEY_UNPAIRED_BY_SERVER, true).commit();
+                e.putBoolean(KEY_UNPAIRED_BY_SERVER, true);
+                if (leftStudy) e.putBoolean(KEY_LEFT_STUDY, true); else e.remove(KEY_LEFT_STUDY);
+                e.commit();
             }
         } else if (httpCode == 200 || httpCode == 201) {
             SharedPreferences.Editor e = p.edit().putLong(KEY_LAST_OK, now).remove(KEY_NOT_SENT);
@@ -304,9 +338,11 @@ public final class SugarPairing {
     public static String status(Context c) { return status(prefs(c)); }
 
     static String status(SharedPreferences p) {
-        String s = statusText(p.getBoolean(KEY_PAIRED, false), p.getBoolean(KEY_UNPAIRED_BY_SERVER, false),
-                p.getString(KEY_NAME, null), p.getLong(KEY_LAST_OK, 0L));
         boolean paired = p.getBoolean(KEY_PAIRED, false);
+        String s = paired && p.getBoolean(KEY_UNPAIRED_BY_SERVER, false) && p.getBoolean(KEY_LEFT_STUDY, false)
+                ? LEFT_STUDY
+                : statusText(paired, p.getBoolean(KEY_UNPAIRED_BY_SERVER, false),
+                        p.getString(KEY_NAME, null), p.getLong(KEY_LAST_OK, 0L));
         boolean pairedNow = paired && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false);
         s = withEarlierNotSent(s, pairedNow ? p.getInt(KEY_EARLIER_SKIPPED, 0) : 0);
         s = withBeforePairing(s, paired ? p.getInt(KEY_BEFORE_PAIRING, 0) : 0);
@@ -335,6 +371,11 @@ public final class SugarPairing {
     static String withNotSent(String status, boolean notSent) {
         return notSent ? status + "\n" + Sugar.NOT_SENT : status;
     }
+
+    /** In place of "This phone was unpaired" when the server said the patient has left the study (voice rules). */
+    static final String LEFT_STUDY = "You have left the study, so this phone no longer sends your readings. "
+            + "DocInABox Sugar keeps its own history of your readings on this phone until you clear the app's data. "
+            + "Ask your care team how.";
 
     static String statusText(boolean paired, boolean unpairedByServer, String name, long lastOkMillis) {
         if (!paired) return "Not paired. On your DocInABox page choose Pair a glucose sensor, then scan the code or type it here.";

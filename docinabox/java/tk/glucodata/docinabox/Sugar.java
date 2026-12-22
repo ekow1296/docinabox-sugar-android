@@ -185,19 +185,37 @@ public final class Sugar {
     private static boolean isBlank(String s) { return s == null || s.trim().isEmpty(); }
 
     /**
-     * Every Nightscout upload's answer: a 401 means this phone was unpaired on the website. A stored
+     * Every Nightscout upload's answer: a 401 means this phone was unpaired on the website, or, when
+     * its body's detail.code is "left_study", that the patient has left the study. A stored
      * answer's X-Rejected-Before-Pairing header counts the readings in it from before this phone was
      * paired, which the server did not save (items 37 and 46). Juggluco moves past a stored batch, so
      * they are not sent again. An answer for an earlier pairing (the pairing changed while it was on
      * its way, or it went to another address) is ignored: -1, so Juggluco does not move past it.
      */
-    public static int uploadResult(int httpCode, String url, String rejectedBeforePairing) {
+    public static int uploadResult(java.net.HttpURLConnection con, String url) throws java.io.IOException {
+        int httpCode = con.getResponseCode();
         if (!ON) return httpCode;
         Long sentFor = REQUEST_GENERATION.get();
         REQUEST_GENERATION.remove();
         Context context = tk.glucodata.Applic.app;
         if (context == null) return -1;
-        return SugarPairing.uploadResult(context, sentFor == null ? -1 : sentFor, url, httpCode, count(rejectedBeforePairing));
+        return SugarPairing.uploadResult(context, sentFor == null ? -1 : sentFor, url, httpCode,
+                count(con.getHeaderField("X-Rejected-Before-Pairing")), () -> errorBody(con));
+    }
+
+    static final int ERROR_BODY_MAX = 4096;
+
+    /** An error answer's body, at most ERROR_BODY_MAX bytes, or null. Never logged. */
+    static String errorBody(java.net.HttpURLConnection con) {
+        try (java.io.InputStream in = con.getErrorStream()) {
+            if (in == null) return null;
+            byte[] buf = new byte[ERROR_BODY_MAX];
+            int n = 0;
+            for (int r; n < buf.length && (r = in.read(buf, n, buf.length - n)) > 0; ) n += r;
+            return new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** A header's count: digits only (at most 9), anything else is 0. */

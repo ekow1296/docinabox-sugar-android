@@ -39,7 +39,9 @@ public class SugarBeforePairingTest {
     public void juggluco_UploadPassesTheAnswerToSugar() throws Exception {
         String night = read("Common/src/main/java/tk/glucodata/NightPost.java");
         assertTrue(night.contains(
-                "tk.glucodata.docinabox.Sugar.uploadResult(urlConnection.getResponseCode(), httpurl, urlConnection.getHeaderField(\"X-Rejected-Before-Pairing\"));"));
+                "tk.glucodata.docinabox.Sugar.uploadResult(urlConnection, httpurl);"));
+        assertTrue("Sugar reads the header from the answer", read("docinabox/java/tk/glucodata/docinabox/Sugar.java").contains(
+                "count(con.getHeaderField(\"X-Rejected-Before-Pairing\"))"));
     }
 
     private static File root() {

@@ -254,7 +254,7 @@ static public int upload(String httpurl,byte[] postdata,String secret,boolean pu
         outputPost.write(postdata);
         outputPost.flush();
         outputPost.close();
-        final int code=tk.glucodata.docinabox.Sugar.uploadResult(urlConnection.getResponseCode(), httpurl, urlConnection.getHeaderField("X-Rejected-Before-Pairing"));   // DocInABox Sugar: 401 = unpaired on the website; -1 = an answer for an earlier pairing
+        final int code=tk.glucodata.docinabox.Sugar.uploadResult(urlConnection, httpurl);   // DocInABox Sugar: 401 = unpaired on the website (or left the study); -1 = an answer for an earlier pairing
         String res=getstring(urlConnection);
         final String resstr="upload ResponseCode="+code+"\n"+res;
         if(code!=200&&code!=201) {
