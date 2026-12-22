@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * This phone's pairing with DocInABox. Pairing fills in Juggluco's own Nightscout uploader with
@@ -128,6 +129,13 @@ public final class SugarPairing {
     static boolean switching(Context c) { return prefs(c).getBoolean(KEY_SWITCHING, false); }
 
     /**
+     * Changes each time the pairing changes (pair, unpair). An upload's answer counts only when it
+     * belongs to the pairing it was sent for: an answer that comes after the pairing changed (an
+     * old token's 401, or the old server's 200) is ignored (uploadResult).
+     */
+    static final AtomicLong generation = new AtomicLong();
+
+    /**
      * Pairs this phone. Blocking (it waits for Juggluco's uploader to stop): run it off the main
      * thread. When this is another account than the earlier pairing, the earlier pairing's unsent
      * Nightscout backlog is skipped: marked as sent, so it never goes to this account. It is not
@@ -136,6 +144,7 @@ public final class SugarPairing {
     public static void save(Context c, String server, Redeem.Ok ok) { save(prefs(c), server, ok); }
 
     static void save(SharedPreferences p, String server, Redeem.Ok ok) {
+        generation.incrementAndGet();
         Identity earlier = earlier(p, System.currentTimeMillis());
         p.edit().putBoolean(KEY_SWITCHING, true).commit();
         int skipped = 0;
@@ -161,6 +170,7 @@ public final class SugarPairing {
             forgetLast(e).commit();
         }
         uploader.set(ok.nightscoutUrl, ok.token, true);
+        generation.incrementAndGet();   // and once more: nothing sent before the new uploader was set counts
     }
 
     private static void waitForUploaderToStop() {
@@ -176,6 +186,7 @@ public final class SugarPairing {
     public static void forget(Context c) { forget(prefs(c), System.currentTimeMillis()); }
 
     static void forget(SharedPreferences p, long now) {
+        generation.incrementAndGet();
         uploader.set("", "", false);
         SharedPreferences.Editor e = p.edit();
         if (p.getBoolean(KEY_PAIRED, false) && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false)) keepLast(p, e, now);
@@ -185,8 +196,22 @@ public final class SugarPairing {
         forgetLastIfNothingUnsent(p);
     }
 
-    static void recordUploadResult(Context c, int httpCode, int rejectedBeforePairing) {
-        recordUploadResult(prefs(c), httpCode, rejectedBeforePairing, System.currentTimeMillis());
+    static int uploadResult(Context c, long requestGeneration, String url, int httpCode, int rejectedBeforePairing) {
+        return uploadResult(prefs(c), requestGeneration, url, httpCode, rejectedBeforePairing, System.currentTimeMillis());
+    }
+
+    /**
+     * An upload's answer: httpCode, recorded, when it is for the current pairing (sent since the
+     * pairing last changed, to the address pairing set); else -1 and nothing recorded. Juggluco
+     * then does not move its send position, so a late answer for an earlier pairing changes nothing.
+     */
+    static int uploadResult(SharedPreferences p, long requestGeneration, String url, int httpCode,
+                            int rejectedBeforePairing, long now) {
+        String paired = p.getBoolean(KEY_PAIRED, false) ? p.getString(KEY_NIGHTSCOUT, null) : null;
+        if (requestGeneration != generation.get()
+                || !Sugar.nightscoutUploadOk(url, paired, true, Sugar.LOCAL_HTTP_ALLOWED)) return -1;
+        recordUploadResult(p, httpCode, rejectedBeforePairing, now);
+        return httpCode;
     }
 
     static void recordUploadResult(SharedPreferences p, int httpCode, int rejectedBeforePairing, long now) {

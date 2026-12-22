@@ -112,7 +112,8 @@ public class SugarHttpsTest {
         assertTrue("Save refuses an http address",
                 night.contains("if(!tk.glucodata.docinabox.Sugar.nightscoutUrlAllowed(act, url.getText().toString())) return;"));
         assertTrue("upload sends nothing to an address pairing did not set, and says so",
-                night.contains("if(!tk.glucodata.docinabox.Sugar.uploadAllowed(httpurl)) { uploadstatus=tk.glucodata.docinabox.Sugar.NOT_SENT; return -1; }"));
+                night.contains("if(!tk.glucodata.docinabox.Sugar.uploadStart(httpurl)) { uploadstatus=tk.glucodata.docinabox.Sugar.NOT_SENT; return -1; }"));
+        assertTrue("uploadStart asks uploadAllowed", read("docinabox/java/tk/glucodata/docinabox/Sugar.java").contains("        return uploadAllowed(url);\n    }"));
         assertTrue("delete asks first",
                 night.contains("if(!tk.glucodata.docinabox.Sugar.uploadAllowed(urlstring)) { uploadstatus=tk.glucodata.docinabox.Sugar.NOT_SENT; return false; }"));
         assertTrue("the v3 token request asks first",

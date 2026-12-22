@@ -118,6 +118,14 @@ public final class Sugar {
      * Every Nightscout request (upload, delete, v3 token): false (do not send) while the pairing
      * changes, or unless it goes to the address pairing set. A refusal is kept so the pairing screen says why nothing is sent.
      */
+    /** Each upload's start: notes the pairing it is sent for (uploadResult), then asks uploadAllowed. */
+    public static boolean uploadStart(String url) {
+        if (ON) REQUEST_GENERATION.set(SugarPairing.generation.get());
+        return uploadAllowed(url);
+    }
+
+    private static final ThreadLocal<Long> REQUEST_GENERATION = new ThreadLocal<>();
+
     public static boolean uploadAllowed(String url) {
         if (!ON) return true;
         Context c = tk.glucodata.Applic.app;
@@ -180,12 +188,16 @@ public final class Sugar {
      * Every Nightscout upload's answer: a 401 means this phone was unpaired on the website. A stored
      * answer's X-Rejected-Before-Pairing header counts the readings in it from before this phone was
      * paired, which the server did not save (items 37 and 46). Juggluco moves past a stored batch, so
-     * they are not sent again.
+     * they are not sent again. An answer for an earlier pairing (the pairing changed while it was on
+     * its way, or it went to another address) is ignored: -1, so Juggluco does not move past it.
      */
-    public static void uploadResult(int httpCode, String rejectedBeforePairing) {
-        if (!ON) return;
+    public static int uploadResult(int httpCode, String url, String rejectedBeforePairing) {
+        if (!ON) return httpCode;
+        Long sentFor = REQUEST_GENERATION.get();
+        REQUEST_GENERATION.remove();
         Context context = tk.glucodata.Applic.app;
-        if (context != null) SugarPairing.recordUploadResult(context, httpCode, count(rejectedBeforePairing));
+        if (context == null) return -1;
+        return SugarPairing.uploadResult(context, sentFor == null ? -1 : sentFor, url, httpCode, count(rejectedBeforePairing));
     }
 
     /** A header's count: digits only (at most 9), anything else is 0. */

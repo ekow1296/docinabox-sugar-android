@@ -175,6 +175,61 @@ public class SugarAccountTest {
         assertEquals(9, uploader.skipped);
     }
 
+    // ---------------------------------------------------------------- late answers for an earlier pairing
+
+    private static final String NS1 = "https://api.docinabox.com.gh/v1/ns/x";
+    private static final String NS2 = "https://other.example.org/v1/ns/y";
+
+    @Test
+    public void aLate401FromTheOldTokenAfterRepairingTheSameAccountIsIgnored() {
+        FakePrefs p = new FakePrefs();
+        SugarPairing.save(p, S1, ok("Ama", M1));
+        long sentFor = SugarPairing.generation.get();          // an upload starts with the old token
+        SugarPairing.save(p, S1, ok("Ama", M1));               // re-paired (same account, same address)
+        uploader.calls.clear();
+        assertEquals("ignored: Juggluco does not move past it", -1,
+                SugarPairing.uploadResult(p, sentFor, NS1 + "/api/v1/entries", 401, 0, T0));
+        assertFalse(p.getBoolean(SugarPairing.KEY_UNPAIRED_BY_SERVER, false));
+        assertTrue("the uploader is left on", uploader.calls.isEmpty());
+        assertFalse(SugarPairing.status(p).contains("unpaired"));
+
+        long now = SugarPairing.generation.get();              // the new token's 401 still unpairs
+        assertEquals(401, SugarPairing.uploadResult(p, now, NS1 + "/api/v1/entries", 401, 0, T0));
+        assertTrue(p.getBoolean(SugarPairing.KEY_UNPAIRED_BY_SERVER, false));
+        assertEquals("This phone was unpaired. Pair again to continue.", SugarPairing.status(p));
+    }
+
+    @Test
+    public void aLate200FromTheOldServerIsIgnored() {
+        FakePrefs p = new FakePrefs();
+        SugarPairing.save(p, S1, ok("Ama", M1));
+        long sentFor = SugarPairing.generation.get();
+        SugarPairing.save(p, S2, new Redeem.Ok("dbx_d_y", "Kofi", NS2, M2));
+        assertEquals("-1: the send position is not moved back from the skip", -1,
+                SugarPairing.uploadResult(p, sentFor, NS1 + "/api/v1/entries", 200, 4, T0));
+        assertFalse("nothing recorded", p.contains(SugarPairing.KEY_LAST_OK));
+        assertFalse(p.contains(SugarPairing.KEY_BEFORE_PAIRING));
+
+        long now = SugarPairing.generation.get();
+        assertEquals("the old address is refused even when sent since", -1,
+                SugarPairing.uploadResult(p, now, NS1 + "/api/v1/entries", 200, 4, T0));
+        assertFalse(p.contains(SugarPairing.KEY_LAST_OK));
+        assertEquals("the new server's answer counts", 200,
+                SugarPairing.uploadResult(p, now, NS2 + "/api/v1/entries", 200, 4, T0));
+        assertEquals(T0, p.getLong(SugarPairing.KEY_LAST_OK, 0));
+        assertEquals(4, p.getInt(SugarPairing.KEY_BEFORE_PAIRING, 0));
+    }
+
+    @Test
+    public void anAnswerAfterUnpairingIsIgnored() {
+        FakePrefs p = new FakePrefs();
+        SugarPairing.save(p, S1, ok("Ama", M1));
+        long sentFor = SugarPairing.generation.get();
+        SugarPairing.forget(p, T0);
+        assertEquals(-1, SugarPairing.uploadResult(p, sentFor, NS1 + "/api/v1/entries", 200, 0, T0));
+        assertEquals("no start noted (-1)", -1, SugarPairing.uploadResult(p, -1, NS1 + "/api/v1/entries", 200, 0, T0));
+    }
+
     @Test
     public void aMarkerIsNeverStoredUnlessValid() {
         FakePrefs p = new FakePrefs();
@@ -214,8 +269,12 @@ public class SugarAccountTest {
         String night = read("Common/src/main/java/tk/glucodata/NightPost.java");
         assertTrue("X-Device-Time on every upload, made per request", night.contains(
                 "{ String dt=tk.glucodata.docinabox.Sugar.deviceTimeOrNull(); if(dt!=null) urlConnection.setRequestProperty(\"X-Device-Time\", dt); }"));
-        assertTrue("the before-pairing count", night.contains(
-                "tk.glucodata.docinabox.Sugar.uploadResult(code, urlConnection.getHeaderField(\"X-Rejected-Before-Pairing\"));"));
+        assertTrue("the answer goes through Sugar, with its address, and Juggluco uses what Sugar returns", night.contains(
+                "final int code=tk.glucodata.docinabox.Sugar.uploadResult(urlConnection.getResponseCode(), httpurl, urlConnection.getHeaderField(\"X-Rejected-Before-Pairing\"));"));
+        assertTrue("each upload notes the pairing it is sent for",
+                night.contains("if(!tk.glucodata.docinabox.Sugar.uploadStart(httpurl)) {"));
+        assertTrue(read("docinabox/java/tk/glucodata/docinabox/Sugar.java").contains(
+                "if (ON) REQUEST_GENERATION.set(SugarPairing.generation.get());\n        return uploadAllowed(url);"));
         assertTrue("nothing is sent while the pairing changes (every request asks uploadAllowed first)",
                 read("docinabox/java/tk/glucodata/docinabox/Sugar.java").contains(
                         "if (c != null && SugarPairing.switching(c)) return false;"));
