@@ -373,8 +373,13 @@ public final class SugarPairing {
         return notSent ? status + "\n" + Sugar.NOT_SENT : status;
     }
 
-    /** In place of "This phone was unpaired" when the server said the patient has left the study (voice rules). */
-    static final String LEFT_STUDY = "You have left the study, so this phone no longer sends your readings. "
+    /**
+     * In place of "This phone was unpaired" when the server said left_study: after Stop, or once the
+     * patient has left the study (voice rules, ethics wording). Only the uploader is turned off, so the
+     * sensor and its alarms go on (SUGAR.md, "Left the study").
+     */
+    static final String LEFT_STUDY = "You stopped taking part in the study, so this phone no longer sends your readings. "
+            + "Your sensor still shows your glucose on this phone. "
             + "DocInABox Sugar keeps its own history of your readings on this phone until you clear the app's data. "
             + "Ask your care team how.";
 

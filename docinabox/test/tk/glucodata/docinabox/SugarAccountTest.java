@@ -253,7 +253,8 @@ public class SugarAccountTest {
         assertEquals(401, SugarPairing.uploadResult(p, SugarPairing.generation.get(), NS1 + "/api/v1/entries", 401, 0, body, T0));
         assertEquals(1, body.reads);
         assertEquals("the uploader is turned off", java.util.Arrays.asList("off "), uploader.calls);
-        assertEquals("You have left the study, so this phone no longer sends your readings. DocInABox Sugar keeps its own "
+        assertEquals("You stopped taking part in the study, so this phone no longer sends your readings. "
+                + "Your sensor still shows your glucose on this phone. DocInABox Sugar keeps its own "
                 + "history of your readings on this phone until you clear the app's data. Ask your care team how.",
                 SugarPairing.status(p).split("\n")[0]);
         assertFalse(SugarPairing.status(p).contains("unpaired"));
@@ -295,6 +296,46 @@ public class SugarAccountTest {
         SugarPairing.uploadResult(p, now, NS1 + "/api/v1/entries", 401, 0, new CountingBody(null), T0);   // plain unpairing
         assertEquals("not read once unpaired", 401, SugarPairing.uploadResult(p, now, NS1 + "/api/v1/entries", 401, 0, body, T0));
         assertEquals(0, body.reads);
+    }
+
+    @Test
+    public void leftStudyStopsOnlyTheUploaderNotTheSensorOrAlarms() throws Exception {
+        // In Sugar, the 401 path only turns Juggluco's Nightscout uploader off (leftStudyStopsSendingAndSaysSo:
+        // the one call is "off"), and Sugar touches nothing else of Juggluco's sensor or alarm code.
+        for (String f : new String[]{"Sugar", "SugarPairing"}) {
+            String src = read("docinabox/java/tk/glucodata/docinabox/" + f + ".java");
+            for (String no : new String[]{"SensorBluetooth", "Notify", "SuperGattCallback", "Natives.setalarm", "Natives.stop"}) {
+                assertFalse(f + " uses " + no, src.contains(no));
+            }
+        }
+        // That uploader switch sets only the Nightscout settings and ends the uploader thread...
+        String cpp = read("Common/src/main/cpp/settings/javasettings.cpp");
+        int start = cpp.indexOf("fromjava(setNightUploader)");
+        String set = cpp.substring(start, cpp.indexOf("fromjava(", start + 10));
+        assertTrue(set.contains("settings->data()->nightuploadon=active;") && set.contains("enduploaderthread();"));
+        // ...and the sensor's Bluetooth reading and the glucose alarms never ask for it.
+        for (String f : new String[]{"SensorBluetooth", "SuperGattCallback", "Notify"}) {
+            String src = read("Common/src/main/java/tk/glucodata/" + f + ".java");
+            for (String no : new String[]{"NightPost", "setNightUploader", "getuseuploader"}) {
+                assertFalse(f + " uses " + no, src.contains(no));
+            }
+        }
+        assertTrue("only the uploader reads the switch",
+                read("Common/src/main/cpp/net/watchserver/uploader.cpp").contains("if(!settings->data()->nightuploadon)"));
+    }
+
+    @Test
+    public void theLeftStudyLineIsPlainLargeText() throws Exception {
+        String pair = read("docinabox/app-java/tk/glucodata/docinabox/PairActivity.java");
+        assertTrue("17 sp, dark, a plain TextView (TalkBack reads it)", pair.contains("status = text(\"\", 17, DARK);"));
+        assertTrue(pair.contains("t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);"));
+        assertTrue(pair.contains("status.setText(SugarPairing.status(this));"));
+        for (String no : new String[]{"setCompoundDrawables", "setError(", "Color.RED", "ic_dialog_alert", "setImportantForAccessibility"}) {
+            assertFalse(no, pair.contains(no));
+        }
+        for (String no : new String[]{"date", "Date", "choose", "choice", "decide"}) {
+            assertFalse(no, SugarPairing.LEFT_STUDY.contains(no));
+        }
     }
 
     @Test
