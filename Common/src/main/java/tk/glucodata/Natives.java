@@ -750,6 +750,8 @@ public static native String getnightuploadsecret( );
 public static native void setNightUploader(String jurl,String Secret,boolean active,boolean v3);
 public static native void wakeuploader( );
 public static native void resetuploader( );
+public static native int docinaboxNightBacklog(boolean skip);   // DocInABox Sugar: unsent Nightscout backlog (count, or skip it)
+public static native boolean docinaboxUploaderRunning();   // DocInABox Sugar
 public static native void setAndroid13(boolean val);
 public static native boolean getAndroid13( );
 public static native long[] getlastGlucose( );

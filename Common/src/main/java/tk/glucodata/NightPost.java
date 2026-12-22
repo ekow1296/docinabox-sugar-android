@@ -228,7 +228,7 @@ private static String gettoken(long now) {
 private static long uploadtime=System.currentTimeMillis();
 @Keep
 static public int upload(String httpurl,byte[] postdata,String secret,boolean put) {
-    if(!tk.glucodata.docinabox.Sugar.uploadAllowed(httpurl)) { uploadstatus=tk.glucodata.docinabox.Sugar.NOT_SENT; return -1; }   // DocInABox Sugar: paired address only
+    if(!tk.glucodata.docinabox.Sugar.uploadStart(httpurl)) { uploadstatus=tk.glucodata.docinabox.Sugar.NOT_SENT; return -1; }   // DocInABox Sugar: paired address only
     patch();
     uploadtime=System.currentTimeMillis();
     {if(doLog) {Log.i(LOG_ID,"upload("+httpurl+",#"+postdata.length+","+ secret+","+(put?"PUT":"POST")+")");};};
@@ -247,14 +247,14 @@ static public int upload(String httpurl,byte[] postdata,String secret,boolean pu
             urlConnection.setRequestProperty("Authorization", gettoken(uploadtime));
         urlConnection.setRequestProperty("Content-Type", "application/json");
         { String ua=tk.glucodata.docinabox.Sugar.userAgentOrNull(); if(ua!=null) urlConnection.setRequestProperty("User-Agent", ua); }   // DocInABox Sugar
+        { String dt=tk.glucodata.docinabox.Sugar.deviceTimeOrNull(); if(dt!=null) urlConnection.setRequestProperty("X-Device-Time", dt); }   // DocInABox Sugar
            urlConnection.setRequestProperty( "Content-Length", Integer.toString( postdata.length ));
 
         OutputStream outputPost = new BufferedOutputStream(urlConnection.getOutputStream());
         outputPost.write(postdata);
         outputPost.flush();
         outputPost.close();
-        final int code=urlConnection.getResponseCode();
-        tk.glucodata.docinabox.Sugar.uploadResult(code, httpurl, urlConnection.getHeaderField("X-Rejected"), postdata);   // DocInABox Sugar: 401 = unpaired on the website; readings from before pairing
+        final int code=tk.glucodata.docinabox.Sugar.uploadResult(urlConnection.getResponseCode(), httpurl, urlConnection.getHeaderField("X-Rejected-Before-Pairing"));   // DocInABox Sugar: 401 = unpaired on the website; -1 = an answer for an earlier pairing
         String res=getstring(urlConnection);
         final String resstr="upload ResponseCode="+code+"\n"+res;
         if(code!=200&&code!=201) {
