@@ -8,13 +8,25 @@
 # must have a value that is exactly actions/<name>[/<path>]@<40 hex>. A value on the next line,
 # a tag, a short SHA, a branch, a local or docker action, or anything else fails. Comment lines are
 # skipped; text in a run: block that looks like a `uses` key fails too, so keep this script outside
-# the workflows directory.
+# the workflows directory. Key forms a line scan cannot read are refused outright: YAML explicit keys
+# (`? uses`) and quoted keys with a backslash escape ("\x75ses":).
+#
+# This is the text pass. check-actions.py is the second pass: it parses the workflows as YAML, so it
+# also sees anchors, aliases and merge keys. CI runs both, and check-actions-test.sh checks both.
 set -euo pipefail
 dir="${1:-.github/workflows}"
 key="(^|[[:space:]{,-])[\"']?uses[\"']?[[:space:]]*:"
 ok='^actions/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*@[0-9a-f]{40}$'
 bad=0
 found=0
+# Explicit keys and escaped quoted keys: the line scan below cannot tell what they spell.
+explicit='^[[:space:]-]*\?([[:space:]]|$)'
+escaped="(^|[[:space:]{,-])(\"[^\"]*\\\\[^\"]*\"|'[^']*\\\\[^']*')[[:space:]]*:"
+while IFS= read -r hit; do
+  file="${hit%%:*}"; rest="${hit#*:}"; line="${rest%%:*}"
+  echo "$file:$line: explicit key (? ...) or escaped quoted key: write keys plainly"
+  bad=1
+done < <(grep -rnE --include='*.yml' --include='*.yaml' -e "$explicit" -e "$escaped" "$dir" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)
 while IFS= read -r hit; do
   file="${hit%%:*}"; rest="${hit#*:}"; line="${rest%%:*}"; text="${rest#*:}"
   [[ "$text" =~ ^[[:space:]]*# ]] && continue
