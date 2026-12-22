@@ -150,12 +150,12 @@ public class PairActivity extends ComponentActivity {
         final String firmware = BuildConfig.VERSION_NAME + " (Android " + Build.VERSION.RELEASE + ")";
         worker.execute(() -> {
             Redeem.Result r = Redeem.redeem(server, code.code, deviceId, model, firmware);
+            // Saving waits for Juggluco's uploader to stop (SugarPairing.save): here, off the main thread.
+            if (r instanceof Redeem.Ok) SugarPairing.save(this, server, (Redeem.Ok) r);
             main.post(() -> {
-                if (r instanceof Redeem.Ok) {
-                    SugarPairing.save(this, server, (Redeem.Ok) r);
-                } else if (r instanceof Redeem.Refused) {
+                if (r instanceof Redeem.Refused) {
                     toast(((Redeem.Refused) r).message);
-                } else {
+                } else if (r instanceof Redeem.TryLater) {
                     toast(getString(R.string.docinabox_try_later) + " (" + ((Redeem.TryLater) r).reason + ")");
                 }
                 refresh();

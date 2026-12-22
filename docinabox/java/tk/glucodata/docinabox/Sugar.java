@@ -71,6 +71,8 @@ public final class Sugar {
         webServerLocalOnly(null);
         httpsServerOff();
         SugarMirror.enforce();
+        Context context = tk.glucodata.Applic.app;
+        if (context != null) SugarPairing.atStart(context);
     }
 
     /** Patient text when the Nightscout address is changed by hand (voice rules). */
@@ -113,12 +115,21 @@ public final class Sugar {
             "Readings are not being sent because the address is not the one set at pairing. Pair again on the Sugar pairing screen.";
 
     /**
-     * Every Nightscout request (upload, delete, v3 token): false (do not send) unless it goes to the
-     * address pairing set. A refusal is kept so the pairing screen says why nothing is sent.
+     * Every Nightscout request (upload, delete, v3 token): false (do not send) while the pairing
+     * changes, or unless it goes to the address pairing set. A refusal is kept so the pairing screen says why nothing is sent.
      */
+    /** Each upload's start: notes the pairing it is sent for (uploadResult), then asks uploadAllowed. */
+    public static boolean uploadStart(String url) {
+        if (ON) REQUEST_GENERATION.set(SugarPairing.generation.get());
+        return uploadAllowed(url);
+    }
+
+    private static final ThreadLocal<Long> REQUEST_GENERATION = new ThreadLocal<>();
+
     public static boolean uploadAllowed(String url) {
         if (!ON) return true;
         Context c = tk.glucodata.Applic.app;
+        if (c != null && SugarPairing.switching(c)) return false;   // the pairing is changing (SugarPairing.save)
         boolean ok = nightscoutUploadOk(url, c == null ? null : SugarPairing.nightscoutUrl(c), true, LOCAL_HTTP_ALLOWED);
         if (!ok && c != null) SugarPairing.recordNotSent(c);
         return ok;
@@ -175,19 +186,37 @@ public final class Sugar {
 
     /**
      * Every Nightscout upload's answer: a 401 means this phone was unpaired on the website. A stored
-     * answer may count readings the server did not save (header X-Rejected); those dated before this
-     * phone was paired are readings from before the sensor was paired with the patient (item 37).
-     * Juggluco moves past a stored batch, so they are not sent again.
+     * answer's X-Rejected-Before-Pairing header counts the readings in it from before this phone was
+     * paired, which the server did not save (items 37 and 46). Juggluco moves past a stored batch, so
+     * they are not sent again. An answer for an earlier pairing (the pairing changed while it was on
+     * its way, or it went to another address) is ignored: -1, so Juggluco does not move past it.
      */
-    public static void uploadResult(int httpCode, String url, String rejectedHeader, byte[] postdata) {
-        if (!ON) return;
+    public static int uploadResult(int httpCode, String url, String rejectedBeforePairing) {
+        if (!ON) return httpCode;
+        Long sentFor = REQUEST_GENERATION.get();
+        REQUEST_GENERATION.remove();
         Context context = tk.glucodata.Applic.app;
-        if (context == null) return;
-        SugarPairing.recordUploadResult(context, httpCode);
-        if (httpCode == 200 || httpCode == 201) {
-            int n = beforePairing(url, rejectedHeader, postdata, SugarPairing.pairedAt(context));
-            if (n > 0) SugarPairing.addBeforePairing(context, n);
-        }
+        if (context == null) return -1;
+        return SugarPairing.uploadResult(context, sentFor == null ? -1 : sentFor, url, httpCode, count(rejectedBeforePairing));
+    }
+
+    /** A header's count: digits only (at most 9), anything else is 0. */
+    static int count(String header) {
+        if (header == null) return 0;
+        String h = header.trim();
+        return h.matches("[0-9]{1,9}") ? Integer.parseInt(h) : 0;
+    }
+
+    /** X-Device-Time for each Nightscout upload: this phone's clock when the request is made; null upstream. */
+    public static String deviceTimeOrNull() {
+        return ON ? deviceTime(System.currentTimeMillis()) : null;
+    }
+
+    /** UTC with milliseconds and Z, e.g. 2026-12-21T09:15:02.123Z. */
+    static String deviceTime(long millis) {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return f.format(new java.util.Date(millis));
     }
 
     /** Patient text for readings from before the sensor was paired (agreed wording), then the count. */
@@ -196,39 +225,5 @@ public final class Sugar {
 
     static String beforePairingText(int n) {
         return BEFORE_PAIRING + " (" + (n == 1 ? "1 reading" : n + " readings") + ")";
-    }
-
-    /**
-     * How many of the [rejectedHeader] readings the server did not save are from before pairing: at
-     * most the glucose entries in [postdata] dated at or before [pairedAtMillis]. The Nightscout answer
-     * gives only a total, so this never counts more than were sent from before pairing, nor more than
-     * were refused. 0 for any other request, or when the pairing time is not known.
-     */
-    static int beforePairing(String url, String rejectedHeader, byte[] postdata, long pairedAtMillis) {
-        if (pairedAtMillis <= 0 || url == null || postdata == null || rejectedHeader == null) return 0;
-        String path = url;
-        int q = path.indexOf('?');
-        if (q >= 0) path = path.substring(0, q);
-        if (!path.endsWith("/api/v1/entries")) return 0;
-        int rejected;
-        try {
-            rejected = Integer.parseInt(rejectedHeader.trim());
-        } catch (NumberFormatException e) {
-            return 0;
-        }
-        if (rejected <= 0) return 0;
-        int before = 0;
-        try {
-            org.json.JSONArray entries = new org.json.JSONArray(new String(postdata, java.nio.charset.StandardCharsets.UTF_8));
-            for (int i = 0; i < entries.length(); i++) {
-                org.json.JSONObject e = entries.optJSONObject(i);
-                if (e == null) continue;
-                long date = e.optLong("date", 0L);
-                if (date > 0 && date <= pairedAtMillis) before++;
-            }
-        } catch (org.json.JSONException e) {
-            return 0;
-        }
-        return Math.min(rejected, before);
     }
 }
