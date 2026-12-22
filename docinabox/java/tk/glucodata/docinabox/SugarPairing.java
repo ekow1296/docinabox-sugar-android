@@ -341,7 +341,7 @@ public final class SugarPairing {
     static String status(SharedPreferences p) {
         boolean paired = p.getBoolean(KEY_PAIRED, false);
         String s = paired && p.getBoolean(KEY_UNPAIRED_BY_SERVER, false) && p.getBoolean(KEY_LEFT_STUDY, false)
-                ? LEFT_STUDY
+                ? withMirrorOn(LEFT_STUDY, mirrorOn.getAsBoolean())
                 : statusText(paired, p.getBoolean(KEY_UNPAIRED_BY_SERVER, false),
                         p.getString(KEY_NAME, null), p.getLong(KEY_LAST_OK, 0L));
         boolean pairedNow = paired && !p.getBoolean(KEY_UNPAIRED_BY_SERVER, false);
@@ -378,10 +378,23 @@ public final class SugarPairing {
      * patient has left the study (voice rules, ethics wording). Only the uploader is turned off, so the
      * sensor and its alarms go on (SUGAR.md, "Left the study").
      */
-    static final String LEFT_STUDY = "You stopped taking part in the study, so this phone no longer sends your readings. "
+    static final String LEFT_STUDY = "You stopped taking part in the study, so this phone no longer sends your readings to DocInABox. "
             + "Your sensor still shows your glucose on this phone. "
             + "DocInABox Sugar keeps its own history of your readings on this phone until you clear the app's data. "
             + "Ask your care team how.";
+
+    /**
+     * After the left-the-study notice while a mirror is on: Juggluco's mirroring still sends readings
+     * to the patient's other device. "Mirror" is the name of Juggluco's button in Settings (R.string.mirror).
+     */
+    static final String MIRROR_STILL_ON = "A mirror to another device still gets your readings. You can turn it off under Mirror in Settings.";
+
+    /** Whether any saved mirror is on (item 27's mirror state); tests put their own in its place. */
+    static java.util.function.BooleanSupplier mirrorOn = SugarMirror::anyOn;
+
+    static String withMirrorOn(String status, boolean on) {
+        return on ? status + " " + MIRROR_STILL_ON : status;
+    }
 
     static String statusText(boolean paired, boolean unpairedByServer, String name, long lastOkMillis) {
         if (!paired) return "Not paired. On your DocInABox page choose Pair a glucose sensor, then scan the code or type it here.";

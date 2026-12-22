@@ -136,6 +136,17 @@ public final class SugarMirror {
         return Math.max(0, Math.min(recorded + switchedNow, stillOffAndFailing));
     }
 
+    /** Whether any saved mirror is switched on (not "Off" in the mirror list); false if the natives are not loaded. */
+    static boolean anyOn() {
+        try {
+            int nr = tk.glucodata.Natives.backuphostNr();
+            for (int pos = 0; pos < nr; pos++) if (!tk.glucodata.Natives.getHostDeactivated(pos)) return true;
+        } catch (Throwable ignored) {
+            // natives not loaded: no mirror runs either
+        }
+        return false;
+    }
+
     /** At start: switch off every saved network mirror that does not pass (set by an older version), and record how many (no addresses). */
     static void enforce() {
         if (!Sugar.ON) return;

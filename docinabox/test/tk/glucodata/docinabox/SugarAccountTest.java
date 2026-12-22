@@ -53,8 +53,11 @@ public class SugarAccountTest {
     private final SugarPairing.Uploader real = SugarPairing.uploader;
     { SugarPairing.uploader = uploader; }
 
+    private final java.util.function.BooleanSupplier realMirrorOn = SugarPairing.mirrorOn;
+    { SugarPairing.mirrorOn = () -> false; }
+
     @After
-    public void restore() { SugarPairing.uploader = real; }
+    public void restore() { SugarPairing.uploader = real; SugarPairing.mirrorOn = realMirrorOn; }
 
     private static Redeem.Ok ok(String name, String marker) {
         return new Redeem.Ok("dbx_d_x", name, "https://api.docinabox.com.gh/v1/ns/x", marker);
@@ -253,7 +256,7 @@ public class SugarAccountTest {
         assertEquals(401, SugarPairing.uploadResult(p, SugarPairing.generation.get(), NS1 + "/api/v1/entries", 401, 0, body, T0));
         assertEquals(1, body.reads);
         assertEquals("the uploader is turned off", java.util.Arrays.asList("off "), uploader.calls);
-        assertEquals("You stopped taking part in the study, so this phone no longer sends your readings. "
+        assertEquals("You stopped taking part in the study, so this phone no longer sends your readings to DocInABox. "
                 + "Your sensor still shows your glucose on this phone. DocInABox Sugar keeps its own "
                 + "history of your readings on this phone until you clear the app's data. Ask your care team how.",
                 SugarPairing.status(p).split("\n")[0]);
@@ -336,6 +339,33 @@ public class SugarAccountTest {
         for (String no : new String[]{"date", "Date", "choose", "choice", "decide"}) {
             assertFalse(no, SugarPairing.LEFT_STUDY.contains(no));
         }
+    }
+
+    @Test
+    public void leftStudyWithAMirrorOnSaysTheMirrorStillGetsReadings() throws Exception {
+        FakePrefs p = new FakePrefs();
+        SugarPairing.save(p, S1, ok("Ama", M1));
+        SugarPairing.uploadResult(p, SugarPairing.generation.get(), NS1 + "/api/v1/entries", 401, 0, new CountingBody(LEFT), T0);
+        assertEquals("no mirror on: no mirror line", SugarPairing.LEFT_STUDY, SugarPairing.status(p));
+        SugarPairing.mirrorOn = () -> true;
+        assertEquals(SugarPairing.LEFT_STUDY + " A mirror to another device still gets your readings. "
+                + "You can turn it off under Mirror in Settings.", SugarPairing.status(p));
+        assertTrue("after the Sugar sentence", SugarPairing.status(p).indexOf("Mirror") > SugarPairing.status(p).indexOf("DocInABox Sugar keeps"));
+
+        // Only with left_study: a plain unpairing or a pairing has no mirror line.
+        FakePrefs q = new FakePrefs();
+        SugarPairing.save(q, S1, ok("Ama", M1));
+        assertFalse(SugarPairing.status(q).contains(SugarPairing.MIRROR_STILL_ON));
+        SugarPairing.recordUploadResult(q, 401, 0, T0);
+        assertFalse(SugarPairing.status(q).contains(SugarPairing.MIRROR_STILL_ON));
+
+        // "Mirror" is the real name: Juggluco's Settings button for the mirror screen is R.string.mirror = "Mirror".
+        assertTrue(read("Common/src/main/res/values/strings.xml").contains("<string name=\"mirror\">Mirror</string>"));
+        assertTrue(read("Common/src/main/java/tk/glucodata/settings/Settings.java").contains(
+                "var mirrorview=getbutton(context,R.string.mirror);"));
+        // The mirror state: a saved mirror is on unless its "Off" box is set (item 27).
+        assertTrue(read("docinabox/java/tk/glucodata/docinabox/SugarMirror.java").contains(
+                "if (!tk.glucodata.Natives.getHostDeactivated(pos)) return true;"));
     }
 
     @Test
