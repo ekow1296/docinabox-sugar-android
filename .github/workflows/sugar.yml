@@ -29,8 +29,13 @@ jobs:
         with:
           submodules: recursive   # libjuice (MPL 2.0), Juggluco's own submodule
       # Supply-chain rule: every action is GitHub-made (actions/*) and pinned to a full commit SHA.
-      - name: Check actions are pinned (and that the check catches every form)
-        run: docinabox/build/check-actions-test.sh && docinabox/build/check-actions.sh
+      - name: PyYAML for the action guard's YAML pass (pinned by hash)
+        run: |
+          python3 -m venv /tmp/guard
+          /tmp/guard/bin/pip install --quiet --only-binary=:all: --require-hashes -r docinabox/build/actions-guard-requirements.txt
+          echo /tmp/guard/bin >> "$GITHUB_PATH"
+      - name: Check actions are pinned (and that the check catches every form; text pass, then YAML pass)
+        run: docinabox/build/check-actions-test.sh && docinabox/build/check-actions.sh && python3 docinabox/build/check-actions.py
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -52,6 +57,9 @@ jobs:
           want=$(curl -fsSL "https://services.gradle.org/distributions/gradle-$ver-wrapper.jar.sha256")
           [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::no valid wrapper checksum for Gradle '$ver'"; exit 1; }
           echo "$want  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+      # The distribution the wrapper downloads: pinned to Gradle's published SHA-256 (self-test first).
+      - name: Gradle distribution pinned to its published checksum
+        run: docinabox/build/test-check-gradle-distribution.sh && docinabox/build/check-gradle-distribution.sh
       - name: Restore Gradle cache
         id: gradle-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -134,6 +142,9 @@ jobs:
           want=$(curl -fsSL "https://services.gradle.org/distributions/gradle-$ver-wrapper.jar.sha256")
           [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::no valid wrapper checksum for Gradle '$ver'"; exit 1; }
           echo "$want  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+      # The distribution the wrapper downloads: pinned to Gradle's published SHA-256 (self-test first).
+      - name: Gradle distribution pinned to its published checksum
+        run: docinabox/build/test-check-gradle-distribution.sh && docinabox/build/check-gradle-distribution.sh
       - name: Restore Gradle cache
         id: gradle-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
