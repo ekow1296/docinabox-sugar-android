@@ -5,6 +5,7 @@
 # The DocInABox server is never here: pairing supplies it (debug builds default to localhost).
 # Lines with kind <kind>+apk are found only in the built APK (dependencies, prebuilt or embedded files) by check-apk-hosts.sh.
 0.0.0.0	local+apk	The any-address in a dependency (dex), as text ("0.0.0.0"); not a server, never contacted
+10.0.2.2	local+apk	The Android emulator's address for the computer it runs on (PairingCode, item 27): plain http to it is accepted only in debug builds, for testing; a bare address in a string, so only the APK check sees it
 127.0.0.1	local	Juggluco's on-phone web server (Stats.java, WebPageUpload.java open it in the browser); help text
 192.168.1.69	local+apk	Placeholder text in Juggluco's on-phone web viewer page (Common/src/main/cpp/net/watchserver/viewer.html, built into libg.so); an example address on the patient's own network, never contacted
 ahost.org	local	Placeholder Nightscout address in help text (html.xml)
