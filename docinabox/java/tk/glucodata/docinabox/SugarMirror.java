@@ -36,7 +36,7 @@ public final class SugarMirror {
 
     /** Patient text when mirrors were switched off at start (agreed wording). */
     public static final String SWITCHED_OFF = "A mirror to another device was switched off because it needs a password "
-            + "and your home network. Open Mirroring and set a password to turn it on again.";
+            + "and your home network. Open Mirror in Settings and set a password to turn it on again.";
 
     /** Juggluco's transports that use the network (BleMirror.TRANSPORT_AUTOMATIC and TRANSPORT_TCP). */
     static boolean usesNetwork(int transport) { return transport == 0 || transport == 1; }

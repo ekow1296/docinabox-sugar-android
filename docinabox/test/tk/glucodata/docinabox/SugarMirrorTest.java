@@ -82,9 +82,12 @@ public class SugarMirrorTest {
     }
 
     @Test
-    public void mirrorsSwitchedOffAreNotSilent() {
+    public void mirrorsSwitchedOffAreNotSilent() throws Exception {
+        // "Mirror in Settings" is the real place: Juggluco's Settings button R.string.mirror = "Mirror".
+        assertTrue(read("Common/src/main/res/values/strings.xml").contains("<string name=\"mirror\">Mirror</string>"));
+        assertTrue(read("Common/src/main/java/tk/glucodata/settings/Settings.java").contains("var mirrorview=getbutton(context,R.string.mirror);"));
         assertEquals("A mirror to another device was switched off because it needs a password and your home network. "
-                + "Open Mirroring and set a password to turn it on again.", SugarMirror.SWITCHED_OFF);
+                + "Open Mirror in Settings and set a password to turn it on again.", SugarMirror.SWITCHED_OFF);
         assertEquals("Paired with Ama.\n" + SugarMirror.SWITCHED_OFF, SugarPairing.withMirrorsOff("Paired with Ama.", 2));
         assertEquals("Paired with Ama.", SugarPairing.withMirrorsOff("Paired with Ama.", 0));
         assertEquals("two switched off now", 2, SugarMirror.switchedOffCount(0, 2, 2));
