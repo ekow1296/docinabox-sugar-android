@@ -36,7 +36,7 @@ public class SugarAccountTest {
     private static final long DAY = 24L * 60 * 60 * 1000;
 
     /** Juggluco's uploader: an unsent backlog of [backlog] readings; records what is asked of it. */
-    private static final class FakeUploader implements SugarPairing.Uploader {
+    private static class FakeUploader implements SugarPairing.Uploader {
         int backlog;
         int skipped = -1;
         final List<String> calls = new ArrayList<>();
@@ -334,6 +334,22 @@ public class SugarAccountTest {
             @Override public void connect() {}
         };
         assertNull(Sugar.errorBody(broken));
+    }
+
+    @Test
+    public void anUploadNotedWhileWaitingForTheUploaderDoesNotCount() {
+        FakePrefs p = new FakePrefs();
+        SugarPairing.save(p, S1, ok("Ama", M1));
+        final long[] seen = {-1, -1};
+        SugarPairing.uploader = new FakeUploader() {
+            @Override public boolean running() { seen[0] = SugarPairing.generation.get(); return false; }
+            @Override public int backlog(boolean skip) { seen[1] = SugarPairing.generation.get(); return super.backlog(skip); }
+        };
+        SugarPairing.save(p, S2, new Redeem.Ok("dbx_d_y", "Kofi", NS2, M2));
+        assertTrue("the backlog is skipped", seen[1] != -1);
+        assertTrue("the pairing changed again once the wait ended", seen[1] != seen[0]);
+        assertEquals("an answer for an upload noted while waiting is ignored", -1,
+                SugarPairing.uploadResult(p, seen[0], NS2 + "/api/v1/entries", 200, 0, T0));
     }
 
     @Test

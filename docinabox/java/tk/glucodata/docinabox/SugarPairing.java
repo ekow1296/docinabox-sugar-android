@@ -153,6 +153,7 @@ public final class SugarPairing {
         try {
             uploader.set("", "", false);
             waitForUploaderToStop();
+            generation.incrementAndGet();   // after a 90 s timeout: an upload noted while waiting does not count
             if (anotherAccount(earlier, new Identity(server, ok.patientName, ok.accountMarker))) {
                 skipped = Math.max(0, uploader.backlog(true));
             }

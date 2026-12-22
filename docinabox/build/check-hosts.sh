@@ -16,12 +16,13 @@
 #   - Java, Kotlin, resources, assets, manifests: Common/build/docinabox/sugar-sources.txt, written by
 #     the sugarSourceList task (docinabox/sugar.gradle) from the Sugar debug variant's compile task
 #     (so sugar.gradle's Java exclusions apply) and source sets; generated BuildConfig included;
-#   - C and C++: every command in CMake's compile_commands.json for the variant, run through the
+#   - C and C++: every command in CMake's compile_commands.json for the variant, for every ABI the
+#     release build packages (Common/build.gradle's 'all' list; the check fails if one is missing), run through the
 #     preprocessor with the build's flags (native-sources.py), so CMake's `if(NOT DOCINABOX)`
 #     exclusions, `#ifndef DOCINABOX` blocks and headers that are never included are left out;
 #   - the Gradle build files and the CMake files the configure step read (build-time hosts).
-# Not scanned: prebuilt native libraries (jniLibs) and Gradle dependencies (AndroidX, ZXing);
-# check-apk-clouds.sh checks the built APK as a whole for the removed clouds.
+# Not scanned here: prebuilt native libraries (jniLibs) and Gradle dependencies (AndroidX, ZXing);
+# check-apk-hosts.sh scans the built APK's dex files and native libraries against the same baseline.
 #
 # Baseline lines: <host> TAB <kind> TAB <reason>. Kinds:
 #   net      a network feature still compiled in that can connect to it (switched off or not)
@@ -31,6 +32,8 @@
 #   local    localhost, a private address, a placeholder, or a host on the patient's own network
 #   build    used only by the build (a repository, the Gradle download); not in the APK
 #   name     not a host: an identifier that happens to end in a real top-level domain
+# A kind may end in "+apk": found only in the built APK (a dependency or prebuilt library), by
+# check-apk-hosts.sh, which fails when such a host is gone; this check does not expect it in the sources.
 # The DocInABox server is never in the code (pairing supplies it): there is no kind for it, and a
 # DocInABox host in the code fails as a new host. Every "net" host is in SUGAR.md's clouds table.
 #
@@ -39,7 +42,8 @@
 #   docinabox/build/check-hosts.sh --shrink-baseline  drop baseline lines whose host is gone; never adds one
 #
 # Environment (for test-check-hosts.sh): CHECK_HOSTS_ROOT (repository root), CHECK_HOSTS_BASELINE
-# (baseline), CHECK_HOSTS_SOURCES (the source list), CHECK_HOSTS_NATIVE (folder with <abi>/compile_commands.json).
+# (baseline), CHECK_HOSTS_SOURCES (the source list), CHECK_HOSTS_NATIVE (folder with <abi>/compile_commands.json),
+# CHECK_HOSTS_ABIS (the ABIs that must be there; default: Common/build.gradle's 'all' list).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "${CHECK_HOSTS_ROOT:-$here/../..}" && pwd)"
@@ -50,7 +54,7 @@ KINDS='net|link|licence|schema|local|build|name'
 # Build files: their hosts are build-time (repositories) or end up in BuildConfig, which is scanned too.
 BUILD_FILES=(build.gradle settings.gradle gradle.properties Common/build.gradle docinabox/sugar.gradle
              gradle/wrapper/gradle-wrapper.properties)
-build_hint="build first: ./gradlew -Pdocinabox=true -PlibreIndependent=true :Common:assembleMobileLibre3SiDexNogoogleDebug :Common:sugarSourceList"
+build_hint="build first, every ABI (no -Pabi): ./gradlew -Pdocinabox=true -PlibreIndependent=true :Common:assembleMobileLibre3SiDexNogoogleDebug :Common:sugarSourceList"
 
 cd "$root"
 [ -s "$SOURCES" ] || { echo "check-hosts: no source list $SOURCES; $build_hint" >&2; exit 2; }
@@ -58,6 +62,13 @@ shopt -s nullglob
 ccs=("$NATIVE"/*/compile_commands.json)
 shopt -u nullglob
 [ "${#ccs[@]}" -gt 0 ] || { echo "check-hosts: no $NATIVE/<abi>/compile_commands.json; $build_hint" >&2; exit 2; }
+# Every ABI the release build packages: their native code differs (#if __aarch64__, ...).
+abis="${CHECK_HOSTS_ABIS:-$(sed -n "s/^[[:space:]]*'all':[[:space:]]*\[\(.*\)\],\{0,1\}[[:space:]]*\$/\1/p" Common/build.gradle | tr -d "' " | tr ',' ' ')}"
+[ -n "${abis// /}" ] || { echo "check-hosts: cannot read the release ABIs ('all': [...]) in Common/build.gradle" >&2; exit 2; }
+for abi in $abis; do
+  [ -f "$NATIVE/$abi/compile_commands.json" ] || {
+    echo "check-hosts: no compile_commands.json for $abi (the release build packages: $abis); $build_hint" >&2; exit 2; }
+done
 
 missing=()
 for f in "${BUILD_FILES[@]}"; do [ -f "$f" ] || missing+=("$f"); done
@@ -114,7 +125,7 @@ case "${1:-}" in
     exit 0 ;;
   --shrink-baseline)
     t=$(mktemp)
-    awk -F'\t' 'NR==FNR {keep[$1]=1; next} /^#/ || /^$/ || ($1 in keep)' \
+    awk -F'\t' 'NR==FNR {keep[$1]=1; next} /^#/ || /^$/ || ($1 in keep) || $2 ~ /\+apk$/' \
       <(printf '%s\n' "$found") "$BASELINE" > "$t"
     removed=$(( $(wc -l < "$BASELINE") - $(wc -l < "$t") ))
     mv "$t" "$BASELINE"
@@ -128,9 +139,9 @@ entries=$(grep -vE '^(#|$)' "$BASELINE" || true)
 known=$(printf '%s\n' "$entries" | cut -f1 | grep . | LC_ALL=C sort -u || true)
 fail=0
 
-bad=$(printf '%s\n' "$entries" | grep . | awk -F'\t' -v k="^($KINDS)\$" 'NF != 3 || $2 !~ k || $3 ~ /^[[:space:]]*$/' || true)
+bad=$(printf '%s\n' "$entries" | grep . | awk -F'\t' -v k="^($KINDS)(\\+apk)?\$" 'NF != 3 || $2 !~ k || $3 ~ /^[[:space:]]*$/' || true)
 if [ -n "$bad" ]; then
-  echo "Baseline lines without <host> TAB <kind> TAB <reason> (kind is one of ${KINDS//|/, }):"
+  echo "Baseline lines without <host> TAB <kind> TAB <reason> (kind is one of ${KINDS//|/, }, optionally with +apk):"
   printf '%s\n' "$bad" | sed 's/^/  /'
   fail=1
 fi
@@ -142,7 +153,9 @@ if [ -n "$dups" ]; then
 fi
 
 new=$(LC_ALL=C comm -23 <(printf '%s\n' "$found" | grep . || true) <(printf '%s\n' "$known" | grep . || true))
-gone=$(LC_ALL=C comm -13 <(printf '%s\n' "$found" | grep . || true) <(printf '%s\n' "$known" | grep . || true))
+# Lines found only in the APK (+apk) are check-apk-hosts.sh's to keep honest.
+known_here=$(printf '%s\n' "$entries" | awk -F'\t' '$2 !~ /\+apk$/ {print $1}' | grep . | LC_ALL=C sort -u || true)
+gone=$(LC_ALL=C comm -13 <(printf '%s\n' "$found" | grep . || true) <(printf '%s\n' "$known_here" | grep . || true))
 if [ -n "$new" ]; then
   echo "New hosts in the Sugar build, not in ${BASELINE#"$root"/}:"
   printf '%s\n' "$new" | while read -r h; do
